@@ -5,7 +5,7 @@ import { Info } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Switch } from '@/components/ui/switch';
-import { cardsPref, countersPref, expPref, setLook, useLook, useMaaikeGame } from '../lib/look.js';
+import { cardsPref, countersPref, expPref, setLook, setMaaikeOff, useLook, useMaaikeGame } from '../lib/look.js';
 import { rememberName, rememberName2, savedName, savedName2 } from '../net/api.js';
 import { NameField } from '../screens/parts.jsx';
 
@@ -75,8 +75,8 @@ export default function GameSettings({ onClose, inGame = false, current, locked 
   const disabled = (r) => (r.game && inGame && locked) || (r.needsModern && noRandom);
   const note = (r) => (r.game && inGame && locked ? 'Fixed for an online game.' : r.needsModern && noRandom ? r.text : r.text);
   const change = (r, on) => {
-    if (r.key === 'look') setLook(on ? 'classic' : 'modern');
-    else if (r.key === 'maaike') setLook(on ? 'maaike' : 'modern');
+    if (r.key === 'look') { setLook(on ? 'classic' : 'modern'); if (on && maaikeGame) setMaaikeOff(true); }
+    else if (r.key === 'maaike') setMaaikeOff(!on);
     else if (r.key === 'counters') countersPref.set(on);
     else if (inGame) setPending({ key: r.key, on });
     else PREF[r.key].set(on);

@@ -62,6 +62,18 @@ export default function Player({ S, idx, dispatch, onInspect, colW = 52, viewer 
     const v = Math.max(0, tallest.current - over - 4);
     if (v !== stackRoom && mayAdjust()) setRoom({ key: roomKey, v });
   });
+  // The width the small sideways hand has for its token columns, measured whenever it changes.
+  const rowRef = useRef(null);
+  const [rowW, setRowW] = useState(null);
+  useLayoutEffect(() => {
+    const el = rowRef.current;
+    if (!el) return undefined;
+    const read = () => setRowW(el.clientWidth);
+    read();
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(read) : null;
+    ro?.observe(el);
+    return () => ro?.disconnect();
+  }, [summary, horizontal]);
   const [fit, setFit] = useState(1);
   useLayoutEffect(() => {
     const el = fitRef.current;
@@ -103,8 +115,10 @@ export default function Player({ S, idx, dispatch, onInspect, colW = 52, viewer 
   ));
 
   if (summary && horizontal) {
-    const cw = 31;
-    const ch = 47;
+    // The token columns share the room they have: when all of them do not fit at full size, every column
+    // shrinks by the same amount, so the tokens stay round and equal and the cards under them shrink to match.
+    const cw = rowW ? Math.max(14, Math.min(31, Math.floor((rowW - 4 * (all.length - 1)) / all.length))) : 31;
+    const ch = Math.round(cw * 1.516);
     const slots = (
       <div data-zone="res" className="compact-cards flex shrink-0 items-center gap-1.5" style={{ '--z': 0.26 }}>
           {Array.from({ length: resCap(p) }, (_, i) => {
@@ -121,14 +135,15 @@ export default function Player({ S, idx, dispatch, onInspect, colW = 52, viewer 
           <Stats p={p} />
           {compact && <div className="mt-1">{slots}</div>}
         </div>
-        <div className="flex min-w-0 flex-1 items-start gap-1 pt-1" style={{ justifyContent: 'safe center' }}>
+        <div ref={rowRef} className="flex min-w-0 flex-1 flex-col pt-1">
+        <div className="flex items-start gap-1" style={{ justifyContent: 'safe center' }}>
           {all.map((k) => {
             const owned = ownedOf(k);
             const shown = owned.slice(-MAX_STACK);
-            const step = shown.length > 1 ? Math.min(16, Math.floor(56 / (shown.length - 1))) : 0;
+            const step = shown.length > 1 ? Math.min(Math.round(cw * 0.52), Math.floor((cw * 1.8) / (shown.length - 1))) : 0;
             return (
-              <div key={k} title={`${k}: ${p.tok[k]} tokens${owned.length ? `, ${owned.length} cards` : ''}`} className="flex flex-col items-center gap-0.5" style={{ width: cw }}>
-                <TokenArt kind={k} size={26} />
+              <div key={k} title={`${k}: ${p.tok[k]} tokens${owned.length ? `, ${owned.length} cards` : ''}`} className="flex shrink-0 flex-col items-center gap-0.5" style={{ width: cw }}>
+                <TokenArt kind={k} size={Math.round(cw * 0.84)} />
                 <span className="text-base font-extrabold leading-none">{p.tok[k]}</span>
                 {shown.length > 0 && (
                   <div className="compact-cards relative mt-0.5" style={{ '--z': cw / 124, width: cw, height: ch + step * (shown.length - 1) }}>
@@ -145,7 +160,9 @@ export default function Player({ S, idx, dispatch, onInspect, colW = 52, viewer 
             );
           })}
         </div>
-        {p.royals.length > 0 && <div className="flex shrink-0 items-start pt-1">{royals(0.22)}</div>}
+        {/* Royal cards sit at the bottom right, under the last token columns, so they never take the columns' width. */}
+        {p.royals.length > 0 && <div className="mt-auto flex justify-end pt-1">{royals(0.22)}</div>}
+        </div>
         {!compact && slots}
       </Card>
     );
@@ -225,9 +242,10 @@ export default function Player({ S, idx, dispatch, onInspect, colW = 52, viewer 
           return (
             <div key={k} className={cn('flex shrink-0 flex-col items-center gap-2', pick && 'wildpick')} style={{ width: colW, '--pick': PAL[k].glow }} onClick={pick ?? undefined} title={pick ? (canSteal ? `Steal a ${k} token` : `Copy ${k}`) : undefined}>
               {zoomed && (
-                <div className="flex items-center gap-2" title={`${k}: ${p.tok[k]} tokens`}>
-                  <TokenArt kind={k} size={Math.max(30, Math.round(colW * 0.36))} />
-                  <span className="font-extrabold leading-none" style={{ fontSize: Math.max(22, Math.round(colW * 0.28)) }}>{p.tok[k]}</span>
+                // On narrow screens the token and its count shrink with the column so they stay inside it.
+                <div className="flex items-center gap-1" title={`${k}: ${p.tok[k]} tokens`}>
+                  <TokenArt kind={k} size={Math.min(Math.max(30, Math.round(colW * 0.36)), Math.round(colW * 0.5))} />
+                  <span className="font-extrabold leading-none" style={{ fontSize: Math.min(Math.max(22, Math.round(colW * 0.28)), Math.round(colW * 0.38)) }}>{p.tok[k]}</span>
                 </div>
               )}
               <div title={canReturn ? `Return a ${k} token to the bag` : `${k}: ${p.tok[k]}`} onClick={click} className={cn('flex flex-col-reverse items-center', click && 'pile click')} style={{ minHeight: zoomed ? 0 : tok }}>
@@ -246,7 +264,7 @@ export default function Player({ S, idx, dispatch, onInspect, colW = 52, viewer 
               )}
               {owned.length > 0 && (
                 <div className="flex items-center gap-2">
-                  {COLORS.includes(k) && <div title={`Points from ${k} cards`} className={cn('font-extrabold leading-none', zoomed ? 'text-3xl' : 'text-lg')}>{colorPts(p, k)} <span className={cn('font-bold text-muted-foreground', zoomed ? 'text-lg' : 'text-[10px]')}>pts</span></div>}
+                  {COLORS.includes(k) && <div title={`Points from ${k} cards`} className={cn('whitespace-nowrap font-extrabold leading-none', !zoomed && 'text-lg')} style={zoomed ? { fontSize: Math.min(30, Math.round(colW * 0.42)) } : undefined}>{colorPts(p, k)} <span className={cn('font-bold text-muted-foreground', zoomed ? 'text-[0.6em]' : 'text-[10px]')}>pts</span></div>}
                   
                 </div>
               )}

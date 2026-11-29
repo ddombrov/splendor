@@ -368,6 +368,11 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
   const place = (col) => (strip ? { gridRow: 1, gridColumn: col } : undefined);
   const tall = mode === 'tall';
   const scrollRef = useRef(null);
+  // Turning a phone sideways switches to the layout that fits one screen and cannot scroll; a scroll position
+  // kept from the tall layout would hide its top, so it starts from the top again.
+  useLayoutEffect(() => {
+    if (!tall && scrollRef.current) scrollRef.current.scrollTop = 0;
+  }, [tall]);
   useLayoutEffect(() => {
     const el = scrollRef.current;
     const next = el && tall ? el.offsetWidth - el.clientWidth : 0;
@@ -409,33 +414,40 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
 
   // Both players sit in one column left of the board, equal in height. Hovering one lets it take over the whole column.
   const [hovered, setHovered] = useState(null);
+  const closedHand = useRef(null); // a hand closed with its button stays closed until the pointer leaves it
   // While you must steal a token, the opponent's hand stays open so you can pick from it.
+  const forcedHand = (pd?.type === 'steal' || pd?.type === 'wild') && myTurn;
   const shownHand = pd?.type === 'steal' && myTurn ? 1 - S.cur : pd?.type === 'wild' && myTurn ? S.cur : hovered;
+  // On a phone the opened hand takes the place of that player's small hand below the board, so the board and the
+  // other hand stay in view and the page just grows.
+  const openHand = shownHand != null && (
+    <div
+      key="open"
+      className={tall ? 'handboard relative col-span-2 p-4' : 'handboard absolute z-30 p-4'}
+      style={tall
+        ? { backgroundColor: '#17403a' }
+        : strip
+          ? { left: -10, bottom: -10, height: h, width: padX + boardColW + 22, backgroundColor: '#17403a' }
+          : { left: -10, top: -10, height: 'calc(100% + 20px)', width: sideW + 12 + boardColW + 20, backgroundColor: '#17403a' }}
+    >
+      {/* Closing by hand works on touch screens too, where there is no hover to leave. */}
+      {!forcedHand && <button type="button" aria-label="Close" title="Close" className="absolute right-2 top-2 z-10 rounded-md px-2 text-2xl leading-none text-white/80 hover:bg-white/10 hover:text-white" onClick={() => { closedHand.current = hovered; setHovered(null); }}>✕</button>}
+      <div className="flex h-full flex-col" style={{ width: tall ? '100%' : strip ? padX + boardColW : sideW + 12 + boardColW - 12 }}>
+        <Player S={S} idx={shownHand} dispatch={pdispatch} onInspect={setInspect} colW={Math.floor(((tall ? w - 40 : strip ? padX + boardColW + 12 : sideW + 12 + boardColW) - 36 - (kinds(S).length) * 12) / (kinds(S).length + 1))} viewer={seat} buying={buying} zoomed wide />
+        {forcedHand && prompt && (
+          <div className="hintbox mt-3 flex min-h-[90px] shrink-0 items-center px-8 py-5 font-bold leading-snug text-white" style={{ fontSize: cell * 0.155 }}>{prompt}</div>
+        )}
+      </div>
+    </div>
+  );
   const playersColumn = (
-    <div className={cn('relative min-h-0', tall ? (stacked ? 'order-2 flex flex-col gap-3' : 'order-2 grid grid-cols-2 gap-3') : strip ? 'grid grid-cols-2 gap-3' : 'flex flex-col gap-3')} style={strip ? { gridColumn: '1 / -1', gridRow: 2, height: stripH } : undefined} onMouseLeave={() => setHovered(null)}>
-      {/* On a phone the opened hand takes the place of both small hands below the board, so the board stays in view and the page just grows. */}
-      {!(tall && shownHand != null) && [0, 1].map((i) => (
-        <div key={i} className="flex min-h-0 flex-1 flex-col" style={stacked ? { height: 150, flex: 'none' } : undefined} onMouseOver={(e) => setHovered(e.target.closest('[data-zone="res"]') ? null : i)}>
+    <div className={cn('relative min-h-0', tall ? (stacked ? 'order-2 flex flex-col gap-3' : 'order-2 grid grid-cols-2 gap-3') : strip ? 'grid grid-cols-2 gap-3' : 'flex flex-col gap-3')} style={strip ? { gridColumn: '1 / -1', gridRow: 2, height: stripH } : undefined} onMouseLeave={() => { closedHand.current = null; setHovered(null); }}>
+      {[0, 1].map((i) => (tall && i === shownHand ? openHand : (
+        <div key={i} className="flex min-h-0 flex-1 flex-col" style={stacked ? { minHeight: 150, flex: 'none' } : undefined} onClick={(e) => { if (!e.target.closest('[data-zone="res"]')) { closedHand.current = null; setHovered(i); } }} onMouseOver={(e) => { if (closedHand.current === i) return; closedHand.current = null; setHovered(e.target.closest('[data-zone="res"]') ? null : i); }}>
           <Player S={S} idx={i} dispatch={pdispatch} onInspect={setInspect} colW={colW} viewer={seat} buying={buying} summary horizontal={strip || stacked} compact={stacked} />
         </div>
-      ))}
-      {shownHand != null && (
-        <div
-          className={tall ? 'handboard col-span-2 p-4' : 'handboard absolute z-30 p-4'}
-          style={tall
-            ? { backgroundColor: '#17403a' }
-            : strip
-              ? { left: -10, bottom: -10, height: h, width: padX + boardColW + 22, backgroundColor: '#17403a' }
-              : { left: -10, top: -10, height: 'calc(100% + 20px)', width: sideW + 12 + boardColW + 20, backgroundColor: '#17403a' }}
-        >
-          <div className="flex h-full flex-col" style={{ width: tall ? '100%' : strip ? padX + boardColW : sideW + 12 + boardColW - 12 }}>
-            <Player S={S} idx={shownHand} dispatch={pdispatch} onInspect={setInspect} colW={Math.floor(((tall ? w - 40 : strip ? padX + boardColW + 12 : sideW + 12 + boardColW) - 36 - (kinds(S).length) * 12) / (kinds(S).length + 1))} viewer={seat} buying={buying} zoomed wide />
-            {(pd?.type === 'steal' || pd?.type === 'wild') && myTurn && prompt && (
-              <div className="hintbox mt-3 flex min-h-[90px] shrink-0 items-center px-8 py-5 font-bold leading-snug text-white" style={{ fontSize: cell * 0.155 }}>{prompt}</div>
-            )}
-          </div>
-        </div>
-      )}
+      )))}
+      {!tall && openHand}
     </div>
   );
 

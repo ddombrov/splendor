@@ -13,10 +13,15 @@ const LOOKS = ['classic', 'maaike'];
 const read = () => { try { const v = localStorage.getItem(KEY); return LOOKS.includes(v) ? v : 'modern'; } catch { return 'modern'; } };
 let look = read();
 // The Maaike version is hidden: it is only offered, and only shown, while a game has a player named Maaike.
+// Such a game switches it on by itself, unless it is turned off in that game's settings.
 // A new tab inherits sessionStorage, so the card mapping opened from inside such a game can show it too.
 const MAAIKE_GAME = 'sd-maaike-game';
 let maaikeGame = (() => { try { return sessionStorage.getItem(MAAIKE_GAME) === '1' && new URLSearchParams(location.search).has('mapping'); } catch { return false; } })();
-export const getLook = () => (look === 'maaike' && !maaikeGame ? 'modern' : look);
+let maaikeOff = false;
+export const getLook = () => {
+  if (maaikeGame && !maaikeOff) return 'maaike';
+  return look === 'maaike' ? 'modern' : look;
+};
 const apply = () => { if (typeof document !== 'undefined') document.documentElement.dataset.look = getLook(); };
 apply();
 
@@ -25,7 +30,14 @@ export const isInfiniteName = (name) => typeof name === 'string' && name.trim().
 export function setMaaikeGame(on) {
   if (maaikeGame === on) return;
   maaikeGame = on;
+  maaikeOff = false;
   try { if (on) sessionStorage.setItem(MAAIKE_GAME, '1'); else sessionStorage.removeItem(MAAIKE_GAME); } catch { /* ignore */ }
+  apply();
+  listeners.forEach((fn) => fn());
+}
+/** Turns the Maaike version off (or back on) for the rest of the current game only. */
+export function setMaaikeOff(off) {
+  maaikeOff = off;
   apply();
   listeners.forEach((fn) => fn());
 }
