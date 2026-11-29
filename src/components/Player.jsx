@@ -124,21 +124,28 @@ export default function Player({ S, idx, dispatch, onInspect, colW = 52, viewer 
     // shrinks by the same amount, so the tokens stay round and equal and the cards under them shrink to match.
     const cw = rowW ? Math.max(14, Math.min(31, Math.floor((rowW - 4 * (all.length - 1)) / all.length))) : 31;
     const ch = Math.round(cw * 1.516);
-    const slots = (
-      <div data-zone="res" className="compact-cards flex shrink-0 items-center gap-1.5" style={{ '--z': 0.26 }}>
-          {Array.from({ length: resCap(p) }, (_, i) => {
-            const c = p.res[i];
-            if (!c) return <div key={`slot${i}`} className="slot" />;
-            return reserved(c, i);
-          })}
-        </div>
-    );
+    // The bottom row lines up with the columns: reserved cards under the first columns (blue, white, green, and black
+    // and red with the five-reserve power), royal cards from the right under pearl and gold, then further left if
+    // there are more of them.
+    const nRes = resCap(p);
+    const royalSpots = Math.min(all.length - nRes, Math.max(2, p.royals.length));
+    const bottom = all.map((k, col) => {
+      if (col < nRes) {
+        const c = p.res[col];
+        return <div key={`res${col}`} data-zone="res" style={{ width: cw }}>{c ? reserved(c, col) : <div className="slot" />}</div>;
+      }
+      const fromRight = all.length - 1 - col;
+      if (fromRight < royalSpots) {
+        const r = p.royals[fromRight];
+        return <div key={`royal${col}`} style={{ width: cw }}>{r ? <RoyalCard card={r} onClick={() => onInspect?.(r)} /> : <div className="slot" />}</div>;
+      }
+      return <div key={`gap${col}`} style={{ width: cw }} />;
+    });
     return (
       <Card data-dest-tokens={idx} data-dest-cards={idx} data-dest-res={idx} className={cn('handboard min-h-0 flex-1 flex-row items-stretch gap-2.5 overflow-hidden px-3 py-2', active && 'outline outline-[3px] -outline-offset-3 outline-[#ffd25e]')}>
         <div className="flex shrink-0 flex-col justify-center gap-1" style={{ width: 'clamp(160px, 30%, 300px)' }}>
           <h3 className="text-base font-bold">{p.name}</h3>
           <Stats p={p} />
-          {compact && <div className="mt-1">{slots}</div>}
         </div>
         <div ref={rowRef} className="flex min-w-0 flex-1 justify-center pt-1">
         <div className="flex flex-col">
@@ -167,16 +174,9 @@ export default function Player({ S, idx, dispatch, onInspect, colW = 52, viewer 
             );
           })}
         </div>
-        {/* Royal cards sit at the very bottom, under the pearl and gold columns, one column wide each, with an
-            outline for each royal still to come, like the reserved card slots. The first one claimed takes the rightmost spot. */}
-        <div className="compact-cards mt-auto flex flex-row-reverse flex-wrap gap-1 pt-1" style={{ '--z': cw / 124 }}>
-          {Array.from({ length: Math.max(2, p.royals.length) }, (_, i) => (p.royals[i]
-            ? <RoyalCard key={p.royals[i].id} card={p.royals[i]} onClick={() => onInspect?.(p.royals[i])} />
-            : <div key={`royal-slot${i}`} className="slot" />))}
+        <div className="compact-cards mt-auto flex shrink-0 gap-1 pt-1" style={{ '--z': cw / 124 }}>{bottom}</div>
         </div>
         </div>
-        </div>
-        {!compact && slots}
       </Card>
     );
   }
