@@ -82,6 +82,8 @@
 .back.lv2 { background: url(/modern/cards/backs/yellow.svg) center / 100% 100% no-repeat; border-color: transparent; }
 .back.lv3 { background: url(/modern/cards/backs/blue.svg) center / 100% 100% no-repeat; border-color: transparent; }
 .back.lvcf { background: url(/modern/cards/backs/purple.svg) center / 100% 100% no-repeat; border-color: transparent; }
+/* the face-down royal cards of the expansion, every look */
+.back.lvroyal, html[data-look] .back.lvroyal { background: url(/modern/cards/backs/red.svg) center / 100% 100% no-repeat; border-color: transparent; }
 .card.back .emblem { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .card.back .emblem b { font-size: 22px; font-weight: 800; letter-spacing: 0.02em; }
 .card.back .dots { display: flex; gap: 5px; }

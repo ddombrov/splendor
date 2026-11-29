@@ -579,6 +579,30 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
     return Math.min(cell * 0.155, Math.max(oneLine, wrapped));
   };
 
+  // On a phone, the free space at the right of the shop beside two of its rows, measured from the cards themselves.
+  const [previewBox, setPreviewBox] = useState(null);
+  useLayoutEffect(() => {
+    const box = cardsRef.current;
+    if (!tall || !previewCard || !box) { if (previewBox) setPreviewBox(null); return; }
+    const rows = [...box.querySelectorAll(':scope > .rowline')];
+    const pair = rows.slice(S.exp ? 1 : 0, S.exp ? 3 : 2);
+    const lastRight = (row) => Math.max(0, ...[...row.children].map((c) => c.getBoundingClientRect().right));
+    const origin = box.getBoundingClientRect();
+    const scale = origin.width / (box.offsetWidth || 1);
+    const card = rows.at(-1)?.querySelector('.card')?.getBoundingClientRect();
+    if (pair.length < 2 || !card) { if (previewBox) setPreviewBox(null); return; }
+    const gap = 12 * scale;
+    const left = Math.max(...pair.map(lastRight)) + gap;
+    const right = Math.max(...rows.map(lastRight));
+    const top = Math.min(...pair.map((r) => [...r.children].map((c) => c.getBoundingClientRect().top)).flat());
+    const bottom = Math.max(...pair.map((r) => [...r.children].map((c) => c.getBoundingClientRect().bottom)).flat());
+    const next = right - left < card.width * 0.9 ? null : {
+      left: (left - origin.left) / scale, top: (top - origin.top) / scale, width: (right - left) / scale, height: (bottom - top) / scale,
+    };
+    const same = (a, b) => (!a && !b) || (a && b && ['left', 'top', 'width', 'height'].every((key) => Math.abs(a[key] - b[key]) < 1));
+    if (!same(next, previewBox)) setPreviewBox(next);
+  });
+
   // The enlarged picture of the card being looked at.
   const previewArt = (maxW, maxH) => {
     const printed = lookMode === 'classic' ? classicCardFile(previewCard) : null;
@@ -647,10 +671,18 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
               </div>
 
               {/* Right: all the cards */}
-              {/* On a phone the enlarged card sits above the card shop instead of covering it; there is room to scroll. */}
-              {tall && previewCard && <div className="order-3 flex justify-center"><Magnified key={previewCard.id} id={previewCard.id}>{previewArt(w * 0.5, vp.vh * 0.45 / k)}</Magnified></div>}
-              <div data-zone="pyr" className={cn('compact-cards flex min-h-0 flex-col gap-3 overflow-hidden', tall ? 'order-3' : '-mt-0.5')} ref={cardsRef} style={{ '--z': cardZoom * zs, ...place(3) }}>
+              {/* On a phone the enlarged card fills the empty space at the right of the shop (beside the royal or
+                  counterfeiter row and the level 3 row), or sits above the shop when that space is too small. */}
+              {tall && previewCard && !previewBox && <div className="order-3 flex justify-center"><Magnified key={previewCard.id} id={previewCard.id}>{previewArt(w * 0.5, vp.vh * 0.45 / k)}</Magnified></div>}
+              <div data-zone="pyr" className={cn('compact-cards relative flex min-h-0 flex-col gap-3 overflow-hidden', tall ? 'order-3' : '-mt-0.5')} ref={cardsRef} style={{ '--z': cardZoom * zs, ...place(3) }}>
+                {tall && previewCard && previewBox && (
+                  <div className="pointer-events-none absolute z-20 flex items-center justify-center" style={{ ...previewBox, '--z': 1 }}>
+                    <Magnified key={previewCard.id} id={previewCard.id}>{previewArt(previewBox.width, previewBox.height)}</Magnified>
+                  </div>
+                )}
                 <div className="rowline">
+                  {/* The expansion keeps more royal cards face down; a counterfeiter power can bring them out. */}
+                  {S.rdeck.length > 0 && <CardBack level="royal" count={S.rdeck.length} />}
                   {S.royals.map((r, i) => (
                     <RoyalCard key={r.id} card={r} glow={pd?.type === 'royal' && myTurn} selected={royalPick === i} onClick={look(r, () => pd?.type === 'royal' && myTurn && setRoyalPick(i))} />
                   ))}
