@@ -18,7 +18,7 @@ import Player from './components/Player.jsx';
 import Rules from './components/Rules.jsx';
 import GameSettings from './components/GameSettings.jsx';
 import GameLog from './components/GameLog.jsx';
-import { classicCardFile, isInfiniteName, isMaaikeName, setMaaikeGame, useLook } from './lib/look.js';
+import { applyView, classicCardFile, isInfiniteName, isMaaikeName, setMaaikeGame, useLook } from './lib/look.js';
 import { TokenArt, Scroll, Mini, CompleteIcon, Pic } from './components/Art.jsx';
 import { computeLayout } from './layout.js';
 import { clearSave, loadSave, writeSave } from './lib/saves.js';
@@ -214,6 +214,8 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
   const [coin, setCoin] = useState(null);
 
   const adopt = useCallback((next, rev) => { Sref.current = next; revRef.current = rev; setS(next); }, []);
+  // Both players of an online game see the same look and card counters: whoever changes them changes them for both.
+  useEffect(() => { if (online && S.view) applyView(S.view); }, [online, S.view?.look, S.view?.counters]); // eslint-disable-line react-hooks/exhaustive-deps
   // Online, every action goes to the server, which runs the rules and answers with the latest game.
   // Actions are sent one after another so the server always sees them in order.
   const queue = useRef(Promise.resolve());
@@ -229,7 +231,7 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
   /** Every change to the game goes through here, so the rules about whose turn it is live in one place. */
   const dispatch = useCallback((a) => {
     const before = Sref.current;
-    if (seat != null && a.type !== 'resign') {
+    if (seat != null && a.type !== 'resign' && a.type !== 'view') {
       const mine = before.awaitingFirst ? (a.type === 'chooseFirst' && (!online || seat === 0)) : before.cur === seat;
       if (!mine) return;
     }
@@ -705,6 +707,7 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
           locked={online}
           current={{ exp: !!session.exp, randomCards: !!session.randomCards, randomRoyals: !!session.randomRoyals }}
           onRestart={(o) => { setShowSettings(false); onRestart(o); }}
+          onViewChange={online ? (v) => dispatch({ type: 'view', ...v }) : undefined}
           onClose={() => setShowSettings(false)}
         >
           {online && (

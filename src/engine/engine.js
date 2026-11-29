@@ -499,6 +499,11 @@ const handlers = {
     S.selCard = { src, l, i };
   },
   buy(S) { doBuy(S); },
+  // How the game looks, shared by both players of an online game. It has no effect on play.
+  view(S, { look, counters }) {
+    if (!['modern', 'classic', 'maaike'].includes(look) || typeof counters !== 'boolean') return;
+    S.view = { look, counters };
+  },
   pass(S) {
     if (!canPass(S)) return;
     log(S, `${cur(S).name} has no possible move and passes.`);
@@ -609,7 +614,7 @@ export function reduce(state, a) {
   const S = structuredClone(state);
   S.toast = null;
   if (S.over) return state;
-  if (S.awaitingFirst && a.type !== 'chooseFirst' && a.type !== 'resign') return state;
+  if (S.awaitingFirst && !['chooseFirst', 'resign', 'view'].includes(a.type)) return state;
   if (a.type === 'undo') return S.undo && (!S.pending || S.pending.type === 'discard') ? S.undo : state;
   const before = !S.main && MAIN_ACTIONS.includes(a.type) ? state : null;
   handlers[a.type]?.(S, a);

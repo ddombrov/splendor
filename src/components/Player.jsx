@@ -98,14 +98,16 @@ export default function Player({ S, idx, dispatch, onInspect, colW = 52, viewer 
   const canReturn = active && mine && !S.main && !pd && roomLeft(p) === 0;
   const wildColors = pd?.type === 'wild' && active && mine ? pd.colors : [];
   const b = bonuses(p);
-  const all = [...kinds(S), 'gold'];
+  // Pearl and gold come last in every game, so the royal cards always sit under those two columns.
+  const all = [...kinds(S).filter((k) => k !== 'pearl'), 'pearl', 'gold'];
   // Counterfeiter cards are paid for with glassware, so they stack under the glassware tokens; one whose power
   // was used this turn is faded.
   const ownedOf = (k) => (k === 'glass' ? p.cf : p.cards.filter((x) => (k === 'gold' ? x.bonus === 'none' : x.color === k)));
   const ownedCard = (card) => (card.kind === 'cf' ? <div className={cn(S.used[card.id] && active && 'opacity-45')}><CfCard card={card} /></div> : <JewelCard card={card} />);
-  // Royal cards, with an outline for each one still to come, like the reserved card slots.
+  // Royal cards, with an outline for each one still to come, like the reserved card slots. The first one claimed
+  // takes the rightmost spot.
   const royals = (z) => (
-    <div className="compact-cards flex flex-wrap gap-1" style={{ '--z': z }}>
+    <div className="compact-cards flex flex-row-reverse flex-wrap gap-1" style={{ '--z': z }}>
       {Array.from({ length: Math.max(2, p.royals.length) }, (_, i) => (p.royals[i]
         ? <RoyalCard key={p.royals[i].id} card={p.royals[i]} onClick={() => onInspect?.(p.royals[i])} />
         : <div key={`royal-slot${i}`} className="slot" />))}
@@ -166,8 +168,8 @@ export default function Player({ S, idx, dispatch, onInspect, colW = 52, viewer 
           })}
         </div>
         {/* Royal cards sit at the very bottom, under the pearl and gold columns, one column wide each, with an
-            outline for each royal still to come, like the reserved card slots. */}
-        <div className="compact-cards mt-auto flex flex-wrap justify-end gap-1 pt-1" style={{ '--z': cw / 124 }}>
+            outline for each royal still to come, like the reserved card slots. The first one claimed takes the rightmost spot. */}
+        <div className="compact-cards mt-auto flex flex-row-reverse flex-wrap gap-1 pt-1" style={{ '--z': cw / 124 }}>
           {Array.from({ length: Math.max(2, p.royals.length) }, (_, i) => (p.royals[i]
             ? <RoyalCard key={p.royals[i].id} card={p.royals[i]} onClick={() => onInspect?.(p.royals[i])} />
             : <div key={`royal-slot${i}`} className="slot" />))}

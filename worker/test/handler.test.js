@@ -145,6 +145,16 @@ describe.skipIf(!sqliteAvailable)('the game server', () => {
       expect(wrong.reason).toBe('not-your-turn');
     });
 
+    it('lets either player change the shared look at any time, and shows it to both', async () => {
+      const { host, guest, act, code } = await startGame();
+      await act(host, { type: 'chooseFirst', player: 0 }, 0);
+      const changed = await act(guest, { type: 'view', look: 'classic', counters: true }, 1);
+      expect(changed.ok).toBe(true);
+      expect(changed.S.cur).toBe(0);
+      const seen = (await api('GET', `/api/rooms/${code}?token=${host.token}`)).body;
+      expect(seen.S.view).toEqual({ look: 'classic', counters: true });
+    });
+
     it('refuses an action that changes nothing', async () => {
       const { host, act } = await startGame();
       const a = await act(host, { type: 'chooseFirst', player: 0 }, 0);

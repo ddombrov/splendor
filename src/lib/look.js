@@ -35,6 +35,14 @@ export function setMaaikeGame(on) {
   apply();
   listeners.forEach((fn) => fn());
 }
+/** Shows the look both players of an online game share, and its card counters setting. */
+export function applyView({ look: next, counters }) {
+  if (next === 'maaike') { if (maaikeGame) setMaaikeOff(false); } else {
+    if (maaikeGame) setMaaikeOff(true);
+    if (getLook() !== next) setLook(next);
+  }
+  if (countersPref.get() !== counters) countersPref.set(counters);
+}
 /** Turns the Maaike version off (or back on) for the rest of the current game only. */
 export function setMaaikeOff(off) {
   maaikeOff = off;

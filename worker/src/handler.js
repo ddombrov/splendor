@@ -147,8 +147,9 @@ export async function handle(request, env) {
 
       const mine = S.awaitingFirst ? seat === 0 && action.type === 'chooseFirst' : S.cur === seat;
       const resign = action.type === 'resign';
-      if (!mine && !resign) return json({ ok: false, reason: 'not-your-turn', ...roomView(row, seat) });
-      const safe = resign ? { type: 'resign', player: seat } : action;
+      const view = action.type === 'view'; // the shared look can be changed by either player at any time
+      if (!mine && !resign && !view) return json({ ok: false, reason: 'not-your-turn', ...roomView(row, seat) });
+      const safe = resign ? { type: 'resign', player: seat } : view ? { type: 'view', look: action.look, counters: action.counters } : action;
 
       let next;
       try { next = reduce(S, safe); } catch { return json({ ok: false, reason: 'illegal', ...roomView(row, seat) }); }

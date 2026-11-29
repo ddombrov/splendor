@@ -5,7 +5,7 @@ import { Info } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Switch } from '@/components/ui/switch';
-import { cardsPref, countersPref, expPref, setLook, setMaaikeOff, useLook, useMaaikeGame } from '../lib/look.js';
+import { cardsPref, countersPref, expPref, getLook, setLook, setMaaikeOff, useLook, useMaaikeGame } from '../lib/look.js';
 import { rememberName, rememberName2, savedName, savedName2 } from '../net/api.js';
 import { NameField } from '../screens/parts.jsx';
 
@@ -54,7 +54,7 @@ const PREF = { exp: expPref, randomCards: cardsPref };
  * The game options, the same list on the home page and inside a game. Looks change at once. Options that
  * change the cards in play start a new game when changed inside a game, and cannot change in an online one.
  */
-export default function GameSettings({ onClose, inGame = false, current, locked = false, onRestart, title = 'Game settings', children }) {
+export default function GameSettings({ onClose, inGame = false, current, locked = false, onRestart, onViewChange, title = 'Game settings', children }) {
   const look = useLook();
   const maaikeGame = useMaaikeGame();
   const counters = countersPref.use();
@@ -80,6 +80,8 @@ export default function GameSettings({ onClose, inGame = false, current, locked 
     else if (r.key === 'counters') countersPref.set(on);
     else if (inGame) setPending({ key: r.key, on });
     else PREF[r.key].set(on);
+    // In an online game the look and the card counters are shared, so the other player sees the change too.
+    if (['look', 'maaike', 'counters'].includes(r.key)) onViewChange?.({ look: getLook(), counters: countersPref.get() });
   };
   const confirm = () => {
     PREF[pending.key].set(pending.on);

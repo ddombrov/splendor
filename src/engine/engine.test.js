@@ -352,6 +352,16 @@ describe('a privilege that takes the player over ten', () => {
   });
 });
 
+describe('the shared look of an online game', () => {
+  it('is kept with the game, changes nothing else, and ignores unknown looks', () => {
+    const state = createGame(false, 2, 0);
+    const after = play(state, { type: 'view', look: 'maaike', counters: false });
+    expect(after.view).toEqual({ look: 'maaike', counters: false });
+    expect({ ...after, view: undefined }).toEqual({ ...state, view: undefined });
+    expect(play(after, { type: 'view', look: 'neon', counters: true }).view).toEqual({ look: 'maaike', counters: false });
+  });
+});
+
 describe('passing', () => {
   const stuck = () => {
     const state = gameWithBoard({});
