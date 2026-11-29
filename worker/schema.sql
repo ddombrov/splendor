@@ -30,7 +30,8 @@ CREATE TABLE IF NOT EXISTS queue (
   code TEXT,
   seat INTEGER,
   token TEXT,
-  name TEXT
+  name TEXT,
+  exp INTEGER NOT NULL DEFAULT 0 -- 1 when this player wants the Counterfeiters expansion; only equal tickets are paired
 );
 CREATE INDEX IF NOT EXISTS queue_waiting ON queue (code, at);
 CREATE INDEX IF NOT EXISTS rooms_last_move ON rooms (last_move);

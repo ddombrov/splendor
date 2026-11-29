@@ -254,6 +254,19 @@ describe.skipIf(!sqliteAvailable)('the game server', () => {
       expect(view.seated).toBe(true);
     });
 
+    it('pairs players only with someone who wants the same expansion choice', async () => {
+      const base = (await api('POST', '/api/quick', { exp: false })).body.ticket;
+      const withExp = (await api('POST', '/api/quick', { exp: true })).body.ticket;
+      expect((await api('GET', `/api/quick/${base}`)).body.waiting).toBe(true);
+      expect((await api('GET', `/api/quick/${withExp}`)).body.waiting).toBe(true);
+      const other = (await api('POST', '/api/quick', { exp: true })).body.ticket;
+      const ra = (await api('GET', `/api/quick/${withExp}`)).body;
+      const rb = (await api('GET', `/api/quick/${other}`)).body;
+      expect(ra.code).toBe(rb.code);
+      expect((await api('GET', `/api/rooms/${ra.code}?token=${ra.token}`)).body.exp).toBe(true);
+      expect((await api('GET', `/api/quick/${base}`)).body.waiting).toBe(true);
+    });
+
     it('uses each ticket once', async () => {
       const a = (await api('POST', '/api/quick')).body.ticket;
       await api('POST', '/api/quick');

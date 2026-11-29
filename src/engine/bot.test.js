@@ -17,6 +17,7 @@ function botGame(exp, seed, difficulty, onMove) {
 
 describe('the computer player', () => {
   it.each([
+    ['supereasy', false, 10], ['supereasy', true, 10],
     ['easy', false, 10], ['easy', true, 10],
     ['medium', false, 4], ['medium', true, 4],
     ['hard', false, 1], ['hard', true, 1],

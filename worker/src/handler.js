@@ -175,6 +175,13 @@ export async function handle(request, env) {
     }
   }
 
+  // ---------- crash reports from the game screen, kept in the Worker's log ----------
+  if (parts[1] === 'report' && method === 'POST') {
+    const { details } = await readJson(request);
+    console.error('client crash', String(details ?? '').slice(0, 200_000));
+    return json({ ok: true });
+  }
+
   // ---------- quick match ----------
   if (parts[1] === 'quick') {
     if (method === 'POST' && parts.length === 2) {
@@ -182,16 +189,19 @@ export async function handle(request, env) {
       await db.prepare('DELETE FROM queue WHERE code IS NULL AND at < ?').bind(now - QUEUE_WAIT).run();
       await db.prepare('DELETE FROM queue WHERE code IS NOT NULL AND at < ?').bind(now - 10 * 60 * 1000).run();
       const ticket = hex(8);
-      const name = cleanName((await readJson(request)).name);
-      const waiting = await db.prepare('SELECT ticket, name FROM queue WHERE code IS NULL ORDER BY at LIMIT 1').first();
+      const body = await readJson(request);
+      const name = cleanName(body.name);
+      // Players are only paired with someone who wants the same game: with or without the Counterfeiters expansion.
+      const exp = body.exp ? 1 : 0;
+      const waiting = await db.prepare('SELECT ticket, name FROM queue WHERE code IS NULL AND exp = ? ORDER BY at LIMIT 1').bind(exp).first();
       // claim the waiting ticket so two newcomers cannot both pair with it
       const claimed = waiting && (await db.prepare("UPDATE queue SET code = 'pending' WHERE ticket = ? AND code IS NULL").bind(waiting.ticket).run()).meta.changes === 1;
       if (claimed) {
-        const { code, tokens } = await createRoom(db, { exp: false, source: 'random', paired: true, names: [waiting.name || '', name && waiting.name && sameName(name, waiting.name) ? `${name} (2)` : name] });
+        const { code, tokens } = await createRoom(db, { exp: !!exp, source: 'random', paired: true, names: [waiting.name || '', name && waiting.name && sameName(name, waiting.name) ? `${name} (2)` : name] });
         await db.prepare('UPDATE queue SET code = ?, seat = 0, token = ? WHERE ticket = ?').bind(code, tokens[0], waiting.ticket).run();
-        await db.prepare('INSERT INTO queue (ticket, at, code, seat, token) VALUES (?, ?, ?, 1, ?)').bind(ticket, now, code, tokens[1]).run();
+        await db.prepare('INSERT INTO queue (ticket, at, code, seat, token, exp) VALUES (?, ?, ?, 1, ?, ?)').bind(ticket, now, code, tokens[1], exp).run();
       } else {
-        await db.prepare('INSERT INTO queue (ticket, at, name) VALUES (?, ?, ?)').bind(ticket, now, name).run();
+        await db.prepare('INSERT INTO queue (ticket, at, name, exp) VALUES (?, ?, ?, ?)').bind(ticket, now, name, exp).run();
       }
       return json({ ticket });
     }

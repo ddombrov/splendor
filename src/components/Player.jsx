@@ -103,9 +103,12 @@ export default function Player({ S, idx, dispatch, onInspect, colW = 52, viewer 
   // was used this turn is faded.
   const ownedOf = (k) => (k === 'glass' ? p.cf : p.cards.filter((x) => (k === 'gold' ? x.bonus === 'none' : x.color === k)));
   const ownedCard = (card) => (card.kind === 'cf' ? <div className={cn(S.used[card.id] && active && 'opacity-45')}><CfCard card={card} /></div> : <JewelCard card={card} />);
-  const royals = (z) => p.royals.length > 0 && (
+  // Royal cards, with an outline for each one still to come, like the reserved card slots.
+  const royals = (z) => (
     <div className="compact-cards flex flex-wrap gap-1" style={{ '--z': z }}>
-      {p.royals.map((r) => <RoyalCard key={r.id} card={r} onClick={() => onInspect?.(r)} />)}
+      {Array.from({ length: Math.max(2, p.royals.length) }, (_, i) => (p.royals[i]
+        ? <RoyalCard key={p.royals[i].id} card={p.royals[i]} onClick={() => onInspect?.(p.royals[i])} />
+        : <div key={`royal-slot${i}`} className="slot" />))}
     </div>
   );
   const reserved = (c, i) => (showReserved ? (
@@ -135,12 +138,14 @@ export default function Player({ S, idx, dispatch, onInspect, colW = 52, viewer 
           <Stats p={p} />
           {compact && <div className="mt-1">{slots}</div>}
         </div>
-        <div ref={rowRef} className="flex min-w-0 flex-1 flex-col pt-1">
-        <div className="flex items-start gap-1" style={{ justifyContent: 'safe center' }}>
+        <div ref={rowRef} className="flex min-w-0 flex-1 justify-center pt-1">
+        <div className="flex flex-col">
+        <div className="flex items-start gap-1">
           {all.map((k) => {
             const owned = ownedOf(k);
-            const shown = owned.slice(-MAX_STACK);
-            const step = shown.length > 1 ? Math.min(Math.round(cw * 0.52), Math.floor((cw * 1.8) / (shown.length - 1))) : 0;
+            // On a phone the hand grows taller as stacks grow, so every card shows; elsewhere the latest few do.
+            const shown = compact ? owned : owned.slice(-MAX_STACK);
+            const step = shown.length > 1 ? (compact ? Math.round(cw * 0.52) : Math.min(Math.round(cw * 0.52), Math.floor((cw * 1.8) / (shown.length - 1)))) : 0;
             return (
               <div key={k} title={`${k}: ${p.tok[k]} tokens${owned.length ? `, ${owned.length} cards` : ''}`} className="flex shrink-0 flex-col items-center gap-0.5" style={{ width: cw }}>
                 <TokenArt kind={k} size={Math.round(cw * 0.84)} />
@@ -155,13 +160,19 @@ export default function Player({ S, idx, dispatch, onInspect, colW = 52, viewer 
                   </div>
                 )}
                 
-                {owned.length > MAX_STACK && <span className="text-sm font-extrabold leading-none text-muted-foreground" title="Open this player to see every card">…</span>}
+                {!compact && owned.length > MAX_STACK && <span className="text-sm font-extrabold leading-none text-muted-foreground" title="Open this player to see every card">…</span>}
               </div>
             );
           })}
         </div>
-        {/* Royal cards sit at the bottom right, under the last token columns, so they never take the columns' width. */}
-        {p.royals.length > 0 && <div className="mt-auto flex justify-end pt-1">{royals(0.22)}</div>}
+        {/* Royal cards sit at the very bottom, under the pearl and gold columns, one column wide each, with an
+            outline for each royal still to come, like the reserved card slots. */}
+        <div className="compact-cards mt-auto flex flex-wrap justify-end gap-1 pt-1" style={{ '--z': cw / 124 }}>
+          {Array.from({ length: Math.max(2, p.royals.length) }, (_, i) => (p.royals[i]
+            ? <RoyalCard key={p.royals[i].id} card={p.royals[i]} onClick={() => onInspect?.(p.royals[i])} />
+            : <div key={`royal-slot${i}`} className="slot" />))}
+        </div>
+        </div>
         </div>
         {!compact && slots}
       </Card>
@@ -208,7 +219,7 @@ export default function Player({ S, idx, dispatch, onInspect, colW = 52, viewer 
             if (!c) return <div key={`slot${i}`} className="slot" />;
             return reserved(c, i);
           })}
-          {p.royals.length > 0 && <div className="ml-auto">{royals(0.24)}</div>}
+          <div className="ml-auto">{royals(0.24)}</div>
         </div>
       </Card>
     );
@@ -283,7 +294,7 @@ export default function Player({ S, idx, dispatch, onInspect, colW = 52, viewer 
             if (!c) return <div key={`slot${i}`} className="slot" />;
             return reserved(c, i);
           })}
-          {p.royals.length > 0 && <div className="ml-auto">{royals(zoomed ? 0.9 : wide ? 0.68 : 0.52)}</div>}
+          <div className="ml-auto">{royals(zoomed ? 0.9 : wide ? 0.68 : 0.52)}</div>
         </div>
       </div>
     </Card>

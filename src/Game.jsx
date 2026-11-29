@@ -91,7 +91,7 @@ function statusText(S) {
       case 'wild': return `${p.name}: click one of your glowing colours for your wild card to copy.`;
       case 'freeReserve': return `${p.name}: reserve a card for free by clicking a card or a deck, or press Skip. No gold token comes with it.`;
       case 'freeCf': return `${p.name}: click a counterfeiter card or its deck to take it for free, or press Skip.`;
-      case 'endabil': return `${p.name}: use one of your counterfeiter powers below the cards, or press Done to end your turn.`;
+      case 'endabil': return `${p.name}: use one of your counterfeiter powers with the buttons on the board, or press Done to end your turn.`;
       case 'peek': return `${p.name}: choose 1 of these 3 cards to reserve.`;
       default: break;
     }
@@ -115,9 +115,6 @@ function Token({ kind, cls, onClick, size }) {
 
 const SectionLabel = ({ children, className }) => (
   <div className={cn('text-[11px] font-semibold uppercase tracking-widest text-muted-foreground', className)}>{children}</div>
-);
-const ButtonRow = ({ children, className }) => (
-  <div className={cn('flex flex-wrap justify-center gap-2', className)}>{children}</div>
 );
 
 // The window size, kept up to date. src/layout.js turns it into the layout.
@@ -415,6 +412,20 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
   // Both players sit in one column left of the board, equal in height. Hovering one lets it take over the whole column.
   const [hovered, setHovered] = useState(null);
   const closedHand = useRef(null); // a hand closed with its button stays closed until the pointer leaves it
+  // Hovering opens and leaving closes a hand only with a mouse: a finger lifting off a phone counts as the pointer
+  // leaving the page, which would close a hand the moment a tap opened it. On a phone a tap opens a hand, and a tap
+  // anywhere outside it closes it.
+  const openRef = useRef(null);
+  useEffect(() => {
+    if (hovered == null) return undefined;
+    const away = (e) => {
+      if (!openRef.current || openRef.current.contains(e.target) || e.target.closest?.('[data-hand]')) return;
+      closedHand.current = null;
+      setHovered(null);
+    };
+    document.addEventListener('pointerdown', away);
+    return () => document.removeEventListener('pointerdown', away);
+  }, [hovered]);
   // While you must steal a token, the opponent's hand stays open so you can pick from it.
   const forcedHand = (pd?.type === 'steal' || pd?.type === 'wild') && myTurn;
   const shownHand = pd?.type === 'steal' && myTurn ? 1 - S.cur : pd?.type === 'wild' && myTurn ? S.cur : hovered;
@@ -423,6 +434,7 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
   const openHand = shownHand != null && (
     <div
       key="open"
+      ref={openRef}
       className={tall ? 'handboard relative col-span-2 p-4' : 'handboard absolute z-30 p-4'}
       style={tall
         ? { backgroundColor: '#17403a' }
@@ -441,9 +453,9 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
     </div>
   );
   const playersColumn = (
-    <div className={cn('relative min-h-0', tall ? (stacked ? 'order-2 flex flex-col gap-3' : 'order-2 grid grid-cols-2 gap-3') : strip ? 'grid grid-cols-2 gap-3' : 'flex flex-col gap-3')} style={strip ? { gridColumn: '1 / -1', gridRow: 2, height: stripH } : undefined} onMouseLeave={() => { closedHand.current = null; setHovered(null); }}>
+    <div className={cn('relative min-h-0', tall ? (stacked ? 'order-2 flex flex-col gap-3' : 'order-2 grid grid-cols-2 gap-3') : strip ? 'grid grid-cols-2 gap-3' : 'flex flex-col gap-3')} style={strip ? { gridColumn: '1 / -1', gridRow: 2, height: stripH } : undefined} onPointerLeave={(e) => { if (e.pointerType !== 'mouse') return; closedHand.current = null; setHovered(null); }}>
       {[0, 1].map((i) => (tall && i === shownHand ? openHand : (
-        <div key={i} className="flex min-h-0 flex-1 flex-col" style={stacked ? { minHeight: 150, flex: 'none' } : undefined} onClick={(e) => { if (!e.target.closest('[data-zone="res"]')) { closedHand.current = null; setHovered(i); } }} onMouseOver={(e) => { if (closedHand.current === i) return; closedHand.current = null; setHovered(e.target.closest('[data-zone="res"]') ? null : i); }}>
+        <div key={i} data-hand className="flex min-h-0 flex-1 flex-col" style={stacked ? { minHeight: 150, flex: 'none' } : undefined} onClick={(e) => { if (!e.target.closest('[data-zone="res"]')) { closedHand.current = null; setHovered(i); } }} onPointerOver={(e) => { if (e.pointerType !== 'mouse' || closedHand.current === i) return; closedHand.current = null; setHovered(e.target.closest('[data-zone="res"]') ? null : i); }}>
           <Player S={S} idx={i} dispatch={pdispatch} onInspect={setInspect} colW={colW} viewer={seat} buying={buying} summary horizontal={strip || stacked} compact={stacked} />
         </div>
       )))}
@@ -483,6 +495,19 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
     else setPicked(what);
   };
   const endOpts = pd?.type === 'endabil' ? endOptions(S) : [];
+  // The end-of-turn counterfeiter powers sit on the board's buttons. When they do not all fit, the three peeks share one button.
+  const [peekLevels, setPeekLevels] = useState(false);
+  useEffect(() => { setPeekLevels(false); }, [pd?.type]);
+  const endBtns = (() => {
+    if (pd?.type !== 'endabil' || !myTurn) return [];
+    const use = (o, label) => ({ label, title: o.t, onClick: act({ type: 'endabil', k: o.k }) });
+    const peeks = endOpts.filter((o) => o.k.startsWith('peek')).map((o) => use(o, `Peek level ${Number(o.k.slice(4)) + 1}`));
+    const others = endOpts.filter((o) => !o.k.startsWith('peek')).map((o) => use(o, { xturn: 'Extra turn', xsteal: 'Steal a token', royalbuy: 'Take a royal' }[o.k] ?? o.t));
+    const done = { label: 'Done', onClick: act({ type: 'endDone' }), go: true };
+    if (peekLevels) return [...peeks, { label: 'Back', onClick: () => setPeekLevels(false) }];
+    if (others.length + peeks.length + 1 <= 5) return [...others, ...peeks, done];
+    return [...others, { label: 'Peek', onClick: () => setPeekLevels(true) }, done];
+  })();
   const selIdx = pd?.type === 'multi' ? pd.sel : S.goldSel != null ? [...S.sel, S.goldSel] : S.sel;
   const shownAsk = ask || lastAsk;
 
@@ -492,6 +517,7 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
     (['freeReserve', 'freeCf'].includes(pd?.type) || (pd?.type === 'pick' && pd.plus)) && { label: 'Skip', onClick: act({ type: 'skip' }) },
     pd?.type === 'royal' && myTurn && { label: 'Claim royal', disabled: royalPick == null, onClick: act({ type: 'royal', i: royalPick }), go: true },
     pd?.type === 'discard' && S.undo && myTurn && { label: 'Undo move', onClick: act({ type: 'undo' }) },
+    ...endBtns,
   ].filter(Boolean);
   // A take or a reservation that would leave the player over ten says on its button how many tokens must go back.
   const overAfter = (actions) => {
@@ -537,7 +563,40 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
     { label: 'Skip', disabled: !(idle && mainPossible), onClick: () => setSkipped(true) },
     ...(S.undo ? [{ label: 'Undo privilege', disabled: !idle, onClick: act({ type: 'undo' }) }] : []),
   ];
-  const slots = ['', 'one', 'two', 'three', ''][buttons.length];
+  const slots = ['', 'one', 'two', 'three', '', 'five'][buttons.length];
+  // A label too long for its button gets smaller text instead of spilling out: it may take two lines, then shrinks.
+  const labelSize = (label, go) => {
+    const n = buttons.length || 1;
+    const gap = cell * (n === 4 ? 0.0865 : 0.0962);
+    const width = (cell * 3.173 - gap * (n - 1)) / n - cell * (go ? 0.32 : 0.1);
+    const words = String(label).split(' ');
+    let twoLines = label.length;
+    for (let i = 1; i < words.length; i++) twoLines = Math.min(twoLines, Math.max(words.slice(0, i).join(' ').length, words.slice(i).join(' ').length));
+    const oneLine = width / (0.58 * label.length);
+    const wrapped = words.length > 1 ? Math.min(width / (0.58 * twoLines), (cell * 0.5 * 0.85) / 2.1) : 0;
+    return Math.min(cell * 0.155, Math.max(oneLine, wrapped));
+  };
+
+  // The enlarged picture of the card being looked at.
+  const previewArt = (maxW, maxH) => {
+    const printed = lookMode === 'classic' ? classicCardFile(previewCard) : null;
+    if (previewCard.kind === 'cf' && printed) {
+      // printed sideways: turn the upright picture back a quarter
+      const sc = Math.min(2.6, maxH / 124, maxW / 189);
+      return (
+        <div style={{ position: 'relative', width: 189 * sc, height: 124 * sc }}>
+          <img src={`/classic/${printed}`} alt="" draggable={false} style={{ position: 'absolute', width: 124 * sc, height: 189 * sc, left: ((189 - 124) / 2) * sc, top: ((124 - 189) / 2) * sc, transform: 'rotate(-90deg)', borderRadius: 10 * sc }} />
+        </div>
+      );
+    }
+    const sc = Math.min(2.6, maxH / 189, maxW / 124);
+    const Big = previewCard.kind === 'cf' ? CfCard : previewCard.kind === 'royal' ? RoyalCard : JewelCard;
+    return (
+      <div style={{ width: 124 * sc, height: 189 * sc }}>
+        <div style={{ width: 124, transform: `scale(${sc})`, transformOrigin: 'top left' }}><Big card={previewCard} /></div>
+      </div>
+    );
+  };
 
   return (
     <>
@@ -568,7 +627,7 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
                   </div>
                   <div className={cn('boardbtns', slots)} style={{ fontSize: cell * 0.155 }}>
                     {buttons.map((b) => (
-                      <button key={b.label} type="button" disabled={b.disabled} onClick={b.onClick} className={cn('woodbtn', b.go && 'go')} style={b.col ? { gridColumn: b.col } : undefined}>
+                      <button key={b.label} type="button" title={b.title} disabled={b.disabled} onClick={b.onClick} className={cn('woodbtn', b.go && 'go')} style={{ fontSize: labelSize(b.label, b.go && !b.disabled), ...(b.col ? { gridColumn: b.col } : {}) }}>
                         {b.go && !b.disabled && <CompleteIcon size={cell * 0.18} />}{b.label}
                       </button>
                     ))}
@@ -586,6 +645,8 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
               </div>
 
               {/* Right: all the cards */}
+              {/* On a phone the enlarged card sits above the card shop instead of covering it; there is room to scroll. */}
+              {tall && previewCard && <div className="order-3 flex justify-center"><Magnified key={previewCard.id} id={previewCard.id}>{previewArt(w * 0.5, vp.vh * 0.45 / k)}</Magnified></div>}
               <div data-zone="pyr" className={cn('compact-cards flex min-h-0 flex-col gap-3 overflow-hidden', tall ? 'order-3' : '-mt-0.5')} ref={cardsRef} style={{ '--z': cardZoom * zs, ...place(3) }}>
                 <div className="rowline">
                   {S.royals.map((r, i) => (
@@ -615,15 +676,10 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
                     ))}
                   </div>
                 ))}
-                {pd?.type === 'endabil' && (
-                  <ButtonRow>
-                    {endOpts.map((o) => <Button key={o.k} size="sm" variant="outline" onClick={act({ type: 'endabil', k: o.k })}>{o.t}</Button>)}
-                    <Button size="sm" onClick={act({ type: 'endDone' })}>Done</Button>
-                  </ButtonRow>
-                )}
                 {pd?.type === 'peek' && (
                   <div className="rowline">
-                    {pd.cards.map((c, i) => <JewelCard key={c.id} card={c} afford onClick={() => dispatch({ type: 'peekPick', i })} />)}
+                    {/* Online, the player who is not peeking gets the three cards hidden, so they see their backs. */}
+                    {pd.cards.map((c, i) => (c ? <JewelCard key={c.id} card={c} afford={myTurn} onClick={() => dispatch({ type: 'peekPick', i })} /> : <CardBack key={`peek${i}`} level={pd.l + 1} />))}
                   </div>
                 )}
               </div>
@@ -633,28 +689,10 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
       </div>
 
       {createPortal(<Flights flights={flights} onLanded={landed} scroller={scrollRef.current} />, document.body)}
-      {previewCard && createPortal(
+      {previewCard && !tall && createPortal(
         <div className="pointer-events-none fixed right-3 z-[70]" style={{ top: 64 }}>
           <Magnified key={previewCard.id} id={previewCard.id}>
-          {(() => {
-            const printed = lookMode === 'classic' ? classicCardFile(previewCard) : null;
-            if (previewCard.kind === 'cf' && printed) {
-              // printed sideways: turn the upright picture back a quarter
-              const sc = Math.min(2.6, (vp.vh * 0.5) / 124, (vp.vw * 0.5) / 189);
-              return (
-                <div style={{ position: 'relative', width: 189 * sc, height: 124 * sc }}>
-                  <img src={`/classic/${printed}`} alt="" draggable={false} style={{ position: 'absolute', width: 124 * sc, height: 189 * sc, left: ((189 - 124) / 2) * sc, top: ((124 - 189) / 2) * sc, transform: 'rotate(-90deg)', borderRadius: 10 * sc }} />
-                </div>
-              );
-            }
-            const sc = Math.min(2.6, (vp.vh * 0.5) / 189, (vp.vw * 0.5) / 124);
-            const Big = previewCard.kind === 'cf' ? CfCard : previewCard.kind === 'royal' ? RoyalCard : JewelCard;
-            return (
-              <div style={{ width: 124 * sc, height: 189 * sc }}>
-                <div style={{ width: 124, transform: `scale(${sc})`, transformOrigin: 'top left' }}><Big card={previewCard} /></div>
-              </div>
-            );
-          })()}
+          {previewArt(vp.vw * 0.5, vp.vh * 0.5)}
           </Magnified>
         </div>,
         document.body,
@@ -716,7 +754,7 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
             <p className="flex items-center gap-1.5 text-sm text-muted-foreground">The player who goes second gets a scroll.</p>
           </DialogHeader>
           {online && seat !== 0 ? (
-            <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Waiting for Player 1 to choose.</p>
+            <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Waiting for {S.players[0].name} to choose.</p>
           ) : coin ? (
             <CoinFlip winner={coin.winner} names={[S.players[0].name, S.players[1].name]} onDone={() => { const w = coin.winner; setCoin(null); dispatch({ type: 'chooseFirst', player: w }); }} />
           ) : (

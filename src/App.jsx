@@ -4,6 +4,7 @@ import Home from './screens/Home.jsx';
 import { Lobby, QuickMatch } from './screens/Waiting.jsx';
 import { api } from './net/api.js';
 import { clearSave, loadSave } from './lib/saves.js';
+import { expPref } from './lib/look.js';
 
 const SAVED = 'sd:view';
 const loadView = () => {
@@ -48,7 +49,7 @@ export default function App() {
     );
   }
   if (view.name === 'quick') {
-    return <QuickMatch onMatched={matched} onCancel={home} onPlayComputer={() => start({ mode: 'ai', exp: false, source: 'random', difficulty: 'medium' })} />;
+    return <QuickMatch onMatched={matched} onCancel={home} onPlayComputer={() => start({ mode: 'ai', exp: expPref.get(), source: 'random', difficulty: 'medium' })} />;
   }
   if (view.name === 'game') {
     return (
@@ -65,7 +66,11 @@ export default function App() {
 class GameErrorBoundary extends Component {
   state = { error: null, copied: false, details: '' };
   static getDerivedStateFromError(error) { return { error }; }
-  componentDidCatch(error) { console.error(error); }
+  componentDidCatch(error) {
+    console.error(error);
+    // The same details also go to the game server, whose log keeps them, so a crash can be looked into without a copy.
+    this.details().then((details) => api.report(details)).catch(() => { /* reporting is best effort */ });
+  }
   async details() {
     const { session } = this.props;
     const local = session.mode === 'device' || session.mode === 'ai';

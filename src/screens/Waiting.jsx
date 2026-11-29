@@ -3,6 +3,7 @@ import { Bot, Check, Copy, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { api, savedName } from '../net/api.js';
 import { CodeBoxes, GemRow, NameChoice } from './parts.jsx';
+import { expPref } from '../lib/look.js';
 
 const Shell = ({ children }) => (
   <div className="fixed inset-0 flex items-center justify-center overflow-auto p-6">
@@ -54,7 +55,7 @@ export function QuickMatch({ onMatched, onCancel, onPlayComputer }) {
   useEffect(() => {
     if (!ready) return undefined;
     let live = true;
-    const join = () => api.quickJoin(name.trim()).then((id) => {
+    const join = () => api.quickJoin(name.trim(), expPref.get()).then((id) => {
       if (!live) { api.quickLeave(id); return; }
       ticket.current = id;
       poll();

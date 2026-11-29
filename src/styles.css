@@ -252,6 +252,9 @@ html[data-look=maaike] .back.lvhidden { background: url(/maaike/backs/4.jpg) cen
 /* a single button gets the board with one long slot */
 .stage .board-wrap.one { background-image: url(/modern/boards/board-1-button.svg); }
 .boardbtns.one { grid-template-columns: 1fr; }
+.stage .board-wrap.five { background-image: url(/modern/boards/board-5-buttons.svg); }
+.boardbtns.five { grid-template-columns: repeat(5, 1fr); gap: calc(var(--cell) * 0.0962); }
+html[data-look=classic] .stage .board-wrap.five { background-image: url(/classic/board/plain.png); }
 html[data-look=classic] .stage .board-wrap.one { background-image: url(/classic/board/plain.png); }
 
 /* board buttons stay put inside their slot: hovering and pressing only change the colour */

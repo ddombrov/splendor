@@ -4,6 +4,7 @@ import { shuffle } from './rng.js';
 
 /*
  * The computer player. botActions returns the actions to apply, in order, for the current moment.
+ *   super easy plays any legal move at random: it may take a single token when it could take three.
  *   easy   picks at random between buying, reserving and taking tokens, but always takes as many tokens as it can.
  *   medium tries every move and keeps the one that leaves it best placed (looks one move ahead), thinking only
  *          about its own position.
@@ -12,7 +13,7 @@ import { shuffle } from './rng.js';
  *          (two moves ahead).
  * `memory` is kept by the caller for one game, so the hard player keeps the goal it chose.
  */
-const LEVELS = { easy: { depth: 0 }, medium: { depth: 1, selfish: true }, hard: { depth: 2, goal: true } };
+const LEVELS = { supereasy: { depth: -1 }, easy: { depth: 0 }, medium: { depth: 1, selfish: true }, hard: { depth: 2, goal: true } };
 const WIN = 100000;
 const r = (n) => Math.floor(Math.random() * n);
 const choose = (list) => list[r(list.length)];
@@ -292,6 +293,18 @@ function searchMove(S, depth, goals, selfish) {
 }
 
 /* ---------- the easy player ---------- */
+/* ---------- the super easy player ---------- */
+function randomMove(S) {
+  const pool = [];
+  const buys = buyMoves(S);
+  const lines = tokenLines(S);
+  const reserves = reserveMoves(S, true);
+  if (buys.length) pool.push(() => choose(buys));
+  if (lines.length) pool.push(...Array(2).fill(() => takeMove(choose(lines))));
+  if (reserves.length) pool.push(() => choose(reserves));
+  return pool.length ? choose(pool)() : null;
+}
+
 function easyMove(S) {
   const p = cur(S);
   const lines = tokenLines(S);
@@ -329,16 +342,16 @@ export function botActions(S, { difficulty = 'medium', memory = {} } = {}) {
   if (fixed && !memory.goal) memory.goal = chooseGoal(S, me);
   const goals = (idx) => (idx === me && fixed ? memory.goal : leadingGoal(S.players[idx]));
   if (S.pending) {
-    const a = answer(S, goals(me), depth === 0);
+    const a = answer(S, goals(me), depth <= 0);
     return a ? [a] : [];
   }
   if (canPass(S)) return [{ type: 'pass' }];
 
   // A board with nothing worth taking is refilled, unless there is a card to buy.
   const longest = Math.max(0, ...tokenLines(S).map((l) => l.length));
-  if (canReplenish(S) && !buyMoves(S).length && (longest === 0 || (depth && longest < 2))) return [{ type: 'repl' }];
+  if (canReplenish(S) && !buyMoves(S).length && (longest === 0 || (depth > 0 && longest < 2))) return [{ type: 'repl' }];
 
-  const acts = depth === 0 ? easyMove(S) : searchMove(S, depth, goals, selfish);
+  const acts = depth < 0 ? randomMove(S) : depth === 0 ? easyMove(S) : searchMove(S, depth, goals, selfish);
   if (acts) return acts;
   return canReplenish(S) ? [{ type: 'repl' }] : [];
 }

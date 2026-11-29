@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -18,7 +18,7 @@ const MODES = [
   { key: 'quick', pic: 'online', title: 'Online play' },
 ];
 
-const DIFFICULTIES = [{ value: 'easy', label: 'Easy' }, { value: 'medium', label: 'Medium' }, { value: 'hard', label: 'Hard' }];
+const DIFFICULTIES = [{ value: 'supereasy', label: 'Super easy' }, { value: 'easy', label: 'Easy' }, { value: 'medium', label: 'Medium' }, { value: 'hard', label: 'Hard' }];
 
 /** The choices every new game has. */
 function CodeEntry({ onJoined }) {
@@ -139,6 +139,9 @@ export default function Home({ onStart, onJoined, onQuick, onResume }) {
     else if (key === 'device' && !loadSave('device')) start({ mode: 'device', exp, source: 'random', name: savedName(), name2: savedName2() });
     else setOpen(key);
   };
+  // An online game left by accident (a crash, a closed tab) can be joined again from here while it lasts.
+  const [rejoin, setRejoin] = useState(null);
+  useEffect(() => { let live = true; api.lastGame().then((g) => live && setRejoin(g)); return () => { live = false; }; }, []);
   return (
     <div className="fixed inset-0 overflow-y-auto overflow-x-hidden overscroll-contain">
       <div className="mx-auto flex min-h-full max-w-2xl flex-col items-center justify-center gap-8 px-6 py-10 [@media(max-height:520px)]:max-w-4xl [@media(max-height:520px)]:gap-3 [@media(max-height:520px)]:py-3">
@@ -146,6 +149,15 @@ export default function Home({ onStart, onJoined, onQuick, onResume }) {
           <GemRow size={44} />
           <h1 className="text-5xl font-extrabold tracking-tight [@media(max-height:520px)]:text-3xl">Splendor Duel</h1>
                   </div>
+        {rejoin && (
+          <button type="button" onClick={() => onJoined({ code: rejoin.code, seat: rejoin.seat })} className="flex w-full items-center gap-4 rounded-xl border border-primary bg-card p-4 text-left transition hover:bg-accent">
+            <Pic name="online" size={44} />
+            <span>
+              <span className="block font-semibold">Rejoin your online game</span>
+              <span className="block text-sm text-muted-foreground">{rejoin.names.join(' vs ')} · code {rejoin.code}</span>
+            </span>
+          </button>
+        )}
         <div className="grid w-full gap-3 sm:grid-flow-col sm:grid-cols-2 sm:grid-rows-2 [@media(max-height:520px)]:grid-flow-row [@media(max-height:520px)]:grid-cols-4 [@media(max-height:520px)]:grid-rows-1 [@media(max-height:520px)]:gap-2">
           {MODES.map(({ key, pic, title }) => (
             <button

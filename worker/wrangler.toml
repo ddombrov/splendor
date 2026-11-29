@@ -8,6 +8,10 @@ directory = "../dist"
 not_found_handling = "single-page-application"
 run_worker_first = ["/api/*"]
 
+# Keep the Worker's logs, including crash reports sent by the game screen, so they can be read in the dashboard.
+[observability]
+enabled = true
+
 # The weekly cleanup of games nobody has touched for seven days: Mondays at 04:00 UTC.
 [triggers]
 crons = ["0 4 * * 1"]

@@ -4,12 +4,22 @@
  * game in sessionStorage, so two tabs of one browser can be two different players.
  */
 const SEAT = (code) => `sd:seat:${code}`;
+// The latest online game is also kept across visits, so a player who left it by accident can rejoin from the home page.
+const LAST = 'sd:last-online';
+const readLast = () => { try { return JSON.parse(localStorage.getItem(LAST)); } catch { return null; } };
+const forgetLast = (code) => { try { if (readLast()?.code === code) localStorage.removeItem(LAST); } catch { /* ignore */ } };
 
 const readSeat = (code) => {
-  try { return JSON.parse(sessionStorage.getItem(SEAT(code))); } catch { return null; }
+  try {
+    const here = JSON.parse(sessionStorage.getItem(SEAT(code)));
+    if (here) return here;
+  } catch { /* fall through */ }
+  const last = readLast();
+  return last?.code === code ? { seat: last.seat, token: last.token } : null;
 };
 const saveSeat = (code, seat, token) => {
   try { sessionStorage.setItem(SEAT(code), JSON.stringify({ seat, token })); } catch { /* ignore */ }
+  try { localStorage.setItem(LAST, JSON.stringify({ code, seat, token })); } catch { /* ignore */ }
 };
 
 async function request(method, path, body) {
@@ -73,12 +83,23 @@ export const api = {
     const mine = readSeat(code);
     try { await request('DELETE', `/rooms/${code}`, { token: mine?.token }); } catch { /* it may already be gone */ }
     try { sessionStorage.removeItem(SEAT(code)); } catch { /* ignore */ }
+    forgetLast(code);
+  },
+
+  /** The latest online game this browser played, while it still exists and is not finished; otherwise null. */
+  async lastGame() {
+    const last = readLast();
+    if (!last?.code) return null;
+    let room;
+    try { room = await this.getRoom(last.code); } catch { return null; } // offline: offer nothing rather than forget it
+    if (!room?.S || room.replaced || room.S.over) { forgetLast(last.code); return null; }
+    return { code: last.code, seat: last.seat, names: room.S.players.map((p) => p.name) };
   },
 
   /** Quick match: join the waiting line. Returns a ticket to poll. */
-  async quickJoin(name) {
+  async quickJoin(name, exp) {
     rememberName(name);
-    return (await request('POST', '/quick', { name })).ticket;
+    return (await request('POST', '/quick', { name, exp: !!exp })).ticket;
   },
 
   /** Has this ticket been paired yet? */
@@ -92,5 +113,10 @@ export const api = {
 
   async quickLeave(ticket) {
     try { await request('DELETE', `/quick/${ticket}`); } catch { /* ignore */ }
+  },
+
+  /** Sends what went wrong when the game screen crashes, so it lands in the server's log. */
+  async report(details) {
+    await request('POST', '/report', { details: String(details).slice(0, 200_000) });
   },
 };
