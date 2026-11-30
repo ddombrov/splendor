@@ -721,11 +721,6 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
                   counterfeiter row and the level 3 row), or sits above the shop when that space is too small. */}
               {tall && previewCard && !previewBox && <div className="order-3 flex justify-center"><Magnified key={previewCard.id} id={previewCard.id}>{previewArt(w * 0.5, vp.vh * 0.45 / k)}</Magnified></div>}
               <div data-zone="pyr" className={cn('compact-cards relative flex min-h-0 flex-col gap-3 overflow-hidden', tall ? 'order-3' : '-mt-0.5')} ref={cardsRef} style={{ '--z': cardZoom * zs, ...place(3) }}>
-                {tall && previewCard && previewBox && (
-                  <div className="pointer-events-none absolute z-20 flex items-center justify-center" style={{ ...previewBox, '--z': 1 }}>
-                    <Magnified key={previewCard.id} id={previewCard.id}>{previewArt(previewBox.width, previewBox.height)}</Magnified>
-                  </div>
-                )}
                 <div className="rowline">
                   {/* The expansion keeps more royal cards face down; a counterfeiter power can bring them out. */}
                   {S.rdeck.length > 0 && <CardBack level="royal" count={S.rdeck.length} />}
@@ -756,6 +751,12 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
                     ))}
                   </div>
                 ))}
+                {/* Last in the shop, so the first row keeps its spacing when the enlarged card appears. */}
+                {tall && previewCard && previewBox && (
+                  <div className="pointer-events-none absolute z-20 flex items-center justify-center" style={{ ...previewBox, '--z': 1 }}>
+                    <Magnified key={previewCard.id} id={previewCard.id}>{previewArt(previewBox.width, previewBox.height)}</Magnified>
+                  </div>
+                )}
                 {pd?.type === 'peek' && (
                   <div className="rowline">
                     {/* Online, the player who is not peeking gets the three cards hidden, so they see their backs. */}
