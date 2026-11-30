@@ -170,7 +170,7 @@
 .dealtback { position: absolute; inset: 0; transform: rotateY(180deg); backface-visibility: hidden; }
 
 /* cards the player can buy right now glow bright gold and are lightened: no card has a gold edge, so it stands out on every colour */
-.card.afford, .royal.afford { box-shadow: 0 0 0 4px #ffe066, 0 0 14px 6px #ffd84a, 0 0 32px 14px rgba(255, 216, 74, 0.75); filter: brightness(1.3) saturate(1.1); }
+.card.afford, .royal.afford { box-shadow: 0 0 0 4px #ffe066, 0 0 12px 5px #ffd84a, 0 0 28px 12px rgba(255, 216, 74, 0.65); filter: brightness(1.22) saturate(1.08); }
 .card.royal.sel { box-shadow: 0 0 0 3px #facc15, 0 0 14px 4px rgba(250, 204, 21, 0.8); }
 
 /* original look: printed card faces and photographed card backs */

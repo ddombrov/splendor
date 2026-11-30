@@ -448,8 +448,8 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
   const takeable = idle && validLine(S, S.sel);
   // The action in progress comes from what the player has chosen, or from the button they pressed.
   const action = S.sel.length ? 'take' : S.goldSel != null ? 'reserve' : S.mode ? 'priv' : picked || (card ? 'buy' : null);
-  // Cards that can be bought glow, except while the player is taking tokens or reserving.
-  const buying = idle && (action == null || action === 'buy');
+  // Cards that can be bought glow throughout the player's turn, also while they are choosing tokens or reserving.
+  const buying = idle;
   const plans = (c) => buying && !!plan(S, p, c);
 
   // Both players sit in one column left of the board, equal in height. Hovering one lets it take over the whole column.
