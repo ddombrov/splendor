@@ -29,7 +29,7 @@ export default function App() {
 
   const start = async (opts) => {
     if (opts.mode === 'online') {
-      const { code } = await api.createRoom({ exp: opts.exp, source: opts.source, name: opts.name, randomCards: opts.randomCards, randomRoyals: opts.randomRoyals });
+      const { code } = await api.createRoom({ exp: opts.exp, source: opts.source, name: opts.name, randomCards: opts.randomCards, randomRoyals: opts.randomRoyals, turnSeconds: opts.turnSeconds });
       setView({ name: 'lobby', code, exp: opts.exp });
     } else {
       setView({ name: 'game', session: { ...opts, key: Date.now() } });

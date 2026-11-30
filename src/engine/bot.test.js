@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createGame, cur, reduce, validLine } from './engine.js';
-import { botActions, chooseGoal } from './bot.js';
+import { botActions, chooseGoal, playOutTurn } from './bot.js';
 
 /** Both seats are played by the bot, so this checks it never gets stuck or breaks a rule. */
 function botGame(exp, seed, difficulty, onMove) {
@@ -57,6 +57,16 @@ describe('the computer player', () => {
       const acts = botActions(createGame(false, 3, 0), { difficulty });
       expect(acts.filter((a) => a.type === 'tok').length, difficulty).toBe(3);
     }
+  });
+
+  it('plays out a turn whose time ran out, starting from what was half chosen', () => {
+    let S = createGame(false, 6, 0, { turnSeconds: 30 });
+    expect(S.turnSeconds).toBe(30);
+    S = reduce(S, { type: 'tok', i: 12 });
+    const after = playOutTurn(S);
+    expect(after.turn).toBe(1);
+    expect(after.cur).toBe(1);
+    expect(after.log[0]).toMatch(/ran out of time/);
   });
 
   it('picks a goal for the hard player and keeps it for the game', () => {

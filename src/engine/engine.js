@@ -123,14 +123,18 @@ export function plan(S, p, card) {
   return best;
 }
 
-/** How a player has won, in words, or null if they have not: 20 points, 10 crowns, or 10 points of one colour. */
+/**
+ * How a player has won, in words, or null if they have not: 20 points, 10 crowns, or 10 points of one colour.
+ * One card can meet several at once, and then every one is named.
+ */
 export function winReason(p) {
   const hasR = (ab) => p.royals.some((r) => r.ab === ab);
-  const color = COLORS.find((c) => colorPts(p, c) >= (hasR('w9c') ? 9 : 10));
-  if (pts(p) >= 20) return `${pts(p)} prestige points`;
-  if (crowns(p) >= (hasR('w9k') ? 9 : 10)) return `${crowns(p)} crowns`;
-  if (color) return `${colorPts(p, color)} points from ${color} cards`;
-  return null;
+  const met = [];
+  if (pts(p) >= 20) met.push(`${pts(p)} prestige points`);
+  if (crowns(p) >= (hasR('w9k') ? 9 : 10)) met.push(`${crowns(p)} crowns`);
+  COLORS.filter((c) => colorPts(p, c) >= (hasR('w9c') ? 9 : 10)).forEach((c) => met.push(`${colorPts(p, c)} points from ${c} cards`));
+  if (!met.length) return null;
+  return met.length === 1 ? met[0] : `${met.slice(0, -1).join(', ')} and ${met.at(-1)}`;
 }
 
 export function endOptions(S) {
@@ -193,6 +197,8 @@ export function createGame(exp = false, seed, first = 0, opts = {}) {
     royals: royalPool.splice(0, 4), rdeck: royalPool,
     privBoard: 3, awaitingFirst: false, sel: [], goldSel: null, selCard: null, mode: null, main: false, pending: null,
     queue: [], extra: false, over: null, log: [], used: {}, toast: null, undo: null,
+    // Speed mode: seconds each turn may take (0 for no limit), and the number of the turn being played.
+    turnSeconds: Math.max(0, Math.min(600, Math.round(Number(opts.turnSeconds) || 0))), turn: 0,
   };
   fillBoard(S);
   // Level 1 shows 5 cards, level 2 shows 4, level 3 shows 3.
@@ -293,6 +299,7 @@ function doStep(S, step) {
       if (winReason(p)) S.over = p.name;
       return true;
     case 'switch':
+      S.turn = (S.turn ?? 0) + 1;
       if (S.extra) S.extra = false; else S.cur = 1 - S.cur;
       S.main = false; S.pending = null; S.used = {}; S.goldSel = null; S.undo = null;
       return true;

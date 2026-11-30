@@ -5,7 +5,10 @@ import { Info } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Switch } from '@/components/ui/switch';
-import { cardsPref, countersPref, expPref, getLook, setLook, setMaaikeOff, useLook, useMaaikeGame } from '../lib/look.js';
+import { bottomPref, cardsPref, countersPref, expPref, getLook, setLook, setMaaikeOff, speedPref, speedSecondsPref, useLook, useMaaikeGame } from '../lib/look.js';
+import { Segmented } from '../screens/parts.jsx';
+
+const SPEEDS = [15, 30, 60, 90, 120].map((s) => ({ value: String(s), label: `${s}s` }));
 import { rememberName, rememberName2, savedName, savedName2 } from '../net/api.js';
 import { NameField } from '../screens/parts.jsx';
 
@@ -58,6 +61,9 @@ export default function GameSettings({ onClose, inGame = false, current, locked 
   const look = useLook();
   const maaikeGame = useMaaikeGame();
   const counters = countersPref.use();
+  const bottom = bottomPref.use();
+  const speed = speedPref.use();
+  const speedSeconds = speedSecondsPref.use();
   const stored = { exp: expPref.use(), randomCards: cardsPref.use() };
   const shown = inGame ? current : stored;
   const classic = look === 'classic';
@@ -69,8 +75,11 @@ export default function GameSettings({ onClose, inGame = false, current, locked 
     { key: 'look', title: 'Original look' },
     ...(inGame && maaikeGame ? [{ key: 'maaike', title: 'Maaike version' }] : []),
     { key: 'counters', title: 'Card counters' },
+    { key: 'bottom', title: 'Your hand at the bottom', text: 'In local play, the hand of the player whose turn it is.' },
+    // Speed mode is chosen before a game starts, like the expansion.
+    ...(inGame ? [] : [{ key: 'speed', title: 'Speed mode', text: 'Each turn has a time limit. When it runs out, the computer plays an easy move for that player.' }]),
   ];
-  const value = (r) => (r.key === 'look' ? classic : r.key === 'maaike' ? look === 'maaike' : r.key === 'counters' ? counters : r.needsModern && noRandom ? false : !!shown[r.key]);
+  const value = (r) => (r.key === 'look' ? classic : r.key === 'maaike' ? look === 'maaike' : r.key === 'counters' ? counters : r.key === 'bottom' ? bottom : r.key === 'speed' ? speed : r.needsModern && noRandom ? false : !!shown[r.key]);
   const noRandom = classic || !!shown.exp; // every card of the expansion and the original look is printed
   const disabled = (r) => (r.game && inGame && locked) || (r.needsModern && noRandom);
   const note = (r) => (r.game && inGame && locked ? 'Fixed for an online game.' : r.needsModern && noRandom ? r.text : r.text);
@@ -78,6 +87,8 @@ export default function GameSettings({ onClose, inGame = false, current, locked 
     if (r.key === 'look') { setLook(on ? 'classic' : 'modern'); if (on && maaikeGame) setMaaikeOff(true); }
     else if (r.key === 'maaike') setMaaikeOff(!on);
     else if (r.key === 'counters') countersPref.set(on);
+    else if (r.key === 'bottom') bottomPref.set(on);
+    else if (r.key === 'speed') speedPref.set(on);
     else if (inGame) setPending({ key: r.key, on });
     else PREF[r.key].set(on);
     // In an online game the look and the card counters are shared, so the other player sees the change too.
@@ -118,6 +129,7 @@ export default function GameSettings({ onClose, inGame = false, current, locked 
                   <Switch className="shrink-0" checked={value(r)} disabled={disabled(r)} onCheckedChange={(on) => change(r, on)} />
                 </label>
               ))}
+              {!inGame && speed && <Segmented value={String(speedSeconds)} onChange={(v) => speedSecondsPref.set(Number(v))} options={SPEEDS} />}
             </div>
             <div className="flex flex-col items-center gap-2 [&_button]:w-52 [&_button]:justify-center">
               {children}

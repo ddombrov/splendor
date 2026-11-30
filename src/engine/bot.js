@@ -334,6 +334,24 @@ export function chooseGoal(S, idx) {
   return Object.entries(score).sort((a, b) => b[1] - a[1])[0][0];
 }
 
+/**
+ * Speed mode: when a player's time runs out, the easy computer plays the rest of their turn, starting from whatever
+ * they had half chosen. Returns the game after that turn.
+ */
+export function playOutTurn(S) {
+  const turn = S.turn;
+  const name = cur(S).name;
+  let T = S;
+  for (let n = 0; n < 60 && !T.over && !T.awaitingFirst && T.turn === turn; n++) {
+    if (!T.main && !T.pending && (T.sel.length || T.goldSel != null || T.selCard || T.mode)) T = reduce(T, { type: 'cancelAction' });
+    const acts = botActions(T, { difficulty: 'easy' });
+    if (!acts.length) break;
+    for (const a of acts) T = reduce(T, a);
+  }
+  if (T === S) return S;
+  return { ...T, log: [`${name} ran out of time, so the computer played the turn.`, ...T.log].slice(0, 50) };
+}
+
 export function botActions(S, { difficulty = 'medium', memory = {} } = {}) {
   if (S.over) return [];
   if (S.awaitingFirst) return [{ type: 'chooseFirst', player: r(2) }];

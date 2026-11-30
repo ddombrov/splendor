@@ -42,13 +42,9 @@ export function Costs({ cost }) {
 }
 
 /** A card drawn as its printed picture (the original look). */
-// The colour a card glows in when it can be bought: its bonus colour, a rainbow for wild, purple for a counterfeiter.
-const glowKind = (card) => (card.kind === 'cf' ? 'glass' : card.bonus === 'wild' ? 'wild' : card.bonus ?? null);
-const glowStyle = (card) => (PAL[glowKind(card)] ? { '--glow': PAL[glowKind(card)].glow } : undefined);
-
 function PrintedCard({ card, file, onClick, selected, afford }) {
   return (
-    <div data-card-id={card.id} className={`card imgcard ${glowKind(card) === 'wild' ? 'k-wild' : ''} ${selected ? 'sel' : ''} ${afford ? 'afford' : ''}`} style={glowStyle(card)} onClick={onClick}>
+    <div data-card-id={card.id} className={`card imgcard ${selected ? 'sel' : ''} ${afford ? 'afford' : ''}`} onClick={onClick}>
       <img src={`/classic/${file}`} alt="" draggable={false} />
     </div>
   );
@@ -69,7 +65,7 @@ export function JewelCard({ card, onClick, selected, afford, look: forced }) {
     <div
       data-card-id={card.id}
       className={`card jewel l${card.level} k-${kind} ${photo ? 'photo' : ''} ${selected ? 'sel' : ''} ${afford ? 'afford' : ''}`}
-      style={{ '--tint': PAL[kind].glow, ...glowStyle(card) }}
+      style={{ '--tint': PAL[kind].glow }}
       onClick={onClick}
       title={title}
     >
@@ -103,7 +99,7 @@ export function CfCard({ card, onClick, selected, afford, look: forced }) {
   const file = look === 'classic' ? classicCardFile(card) : null;
   if (file) return <PrintedCard card={card} file={file} onClick={onClick} selected={selected} afford={afford} />;
   return (
-    <div data-card-id={card.id} className={`card cfcard k-cf ${photo ? 'photo' : ''} ${selected ? 'sel' : ''} ${afford ? 'afford' : ''}`} style={glowStyle(card)} onClick={onClick}>
+    <div data-card-id={card.id} className={`card cfcard k-cf ${photo ? 'photo' : ''} ${selected ? 'sel' : ''} ${afford ? 'afford' : ''}`} onClick={onClick}>
       {photo && <><img src={photo} alt="" draggable={false} className="photofill" /><div className="photoscrim" /></>}
       {piece && <div className="art cfart"><img src={piece} alt="" draggable={false} className="jewelart" /></div>}
       {card.crowns > 0 && <div className="ptsrow"><div className="crownrow"><Crown size={20} /><Crown size={20} /></div></div>}

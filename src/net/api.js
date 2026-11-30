@@ -17,9 +17,10 @@ const readSeat = (code) => {
   const last = readLast();
   return last?.code === code ? { seat: last.seat, token: last.token } : null;
 };
-const saveSeat = (code, seat, token) => {
+// `kind` says which home page button the game came from: 'online' for a game with friends, 'quick' for online play.
+const saveSeat = (code, seat, token, kind = 'online') => {
   try { sessionStorage.setItem(SEAT(code), JSON.stringify({ seat, token })); } catch { /* ignore */ }
-  try { localStorage.setItem(LAST, JSON.stringify({ code, seat, token })); } catch { /* ignore */ }
+  try { localStorage.setItem(LAST, JSON.stringify({ code, seat, token, kind })); } catch { /* ignore */ }
 };
 
 async function request(method, path, body) {
@@ -40,9 +41,9 @@ export const rememberName2 = (n) => { try { if (n) localStorage.setItem('sd:name
 
 export const api = {
   /** Start an online game and take the first seat. */
-  async createRoom({ exp, source, name, randomCards, randomRoyals }) {
+  async createRoom({ exp, source, name, randomCards, randomRoyals, turnSeconds }) {
     rememberName(name);
-    const { code, seat, token } = await request('POST', '/rooms', { exp, source, name, randomCards, randomRoyals });
+    const { code, seat, token } = await request('POST', '/rooms', { exp, source, name, randomCards, randomRoyals, turnSeconds });
     saveSeat(code, seat, token);
     return { code, seat };
   },
@@ -93,7 +94,7 @@ export const api = {
     let room;
     try { room = await this.getRoom(last.code); } catch { return null; } // offline: offer nothing rather than forget it
     if (!room?.S || room.replaced || room.S.over) { forgetLast(last.code); return null; }
-    return { code: last.code, seat: last.seat, names: room.S.players.map((p) => p.name) };
+    return { code: last.code, seat: last.seat, kind: last.kind ?? 'online', names: room.S.players.map((p) => p.name) };
   },
 
   /** Quick match: join the waiting line. Returns a ticket to poll. */
@@ -107,7 +108,7 @@ export const api = {
     const res = await request('GET', `/quick/${ticket}`);
     if (res.gone) return { gone: true };
     if (!res.code) return null;
-    saveSeat(res.code, res.seat, res.token);
+    saveSeat(res.code, res.seat, res.token, 'quick');
     return { code: res.code, seat: res.seat };
   },
 

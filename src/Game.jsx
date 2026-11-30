@@ -10,7 +10,7 @@ import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 import { api } from './net/api.js';
-import { botActions } from './engine/bot.js';
+import { botActions, playOutTurn } from './engine/bot.js';
 import { perkText } from './engine/data.js';
 import { createGame, reduce, cur, opp, plan, canPass, canReplenish, endOptions, validLine, selectedCard, resCap, roomLeft, kinds, limitCount, winReason } from './engine/engine.js';
 import { JewelCard, CfCard, RoyalCard, CardBack } from './components/Cards.jsx';
@@ -18,7 +18,7 @@ import Player from './components/Player.jsx';
 import Rules from './components/Rules.jsx';
 import GameSettings from './components/GameSettings.jsx';
 import GameLog from './components/GameLog.jsx';
-import { applyView, classicCardFile, isInfiniteName, isMaaikeName, setMaaikeGame, useLook } from './lib/look.js';
+import { applyView, bottomPref, classicCardFile, isInfiniteName, isMaaikeName, setMaaikeGame, useLook } from './lib/look.js';
 import { TokenArt, Scroll, Mini, CompleteIcon, Pic } from './components/Art.jsx';
 import { computeLayout } from './layout.js';
 import { clearSave, loadSave, writeSave } from './lib/saves.js';
@@ -165,7 +165,7 @@ const markInfinite = (S) => {
 };
 
 const freshGame = (session) => {
-  const g = createGame(session.exp, newSeed(), null, { randomCards: session.randomCards, randomRoyals: session.randomRoyals });
+  const g = createGame(session.exp, newSeed(), null, { randomCards: session.randomCards, randomRoyals: session.randomRoyals, turnSeconds: session.turnSeconds });
   if (session.name) g.players[0].name = session.name;
   if (session.mode === 'ai') g.players[1].name = 'Computer';
   if (session.mode === 'device' && session.name2) g.players[1].name = session.name2;
@@ -231,7 +231,7 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
   /** Every change to the game goes through here, so the rules about whose turn it is live in one place. */
   const dispatch = useCallback((a) => {
     const before = Sref.current;
-    if (seat != null && a.type !== 'resign' && a.type !== 'view') {
+    if (seat != null && !['resign', 'view', 'timeout'].includes(a.type)) {
       const mine = before.awaitingFirst ? (a.type === 'chooseFirst' && (!online || seat === 0)) : before.cur === seat;
       if (!mine) return;
     }
@@ -349,7 +349,48 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
   const canGoBack = skipped && !noOptional; // skipped the optional step but could still take it
   const locked = !past && !S.mode && !S.pending && !S.awaitingFirst;
   const guard = (fn) => (locked ? () => { setSkipped(true); fn(); } : fn);
-  const pdispatch = (a) => { if (locked && a.type === 'card') setSkipped(true); dispatch(a); };
+  // A card chosen during the other player's turn is remembered, and becomes the chosen card when this player's turn
+  // starts, as if it had been clicked then: the optional step is skipped and Buy or Reserve is ready.
+  const [early, setEarly] = useState(null);
+  const cardAt = (a) => (a.src === 'pyr' ? S.pyr[a.l]?.[a.i] : a.src === 'res' ? S.players[seat ?? S.cur]?.res[a.i] : a.src === 'cf' ? S.crow[a.i] : null);
+  const pdispatch = (a) => {
+    if (a.type === 'card' && !myTurn && seat != null && !S.over) {
+      const c = cardAt(a);
+      if (c?.id) setEarly((e) => (e?.id === c.id ? null : { ...a, id: c.id }));
+      return;
+    }
+    if (locked && a.type === 'card') setSkipped(true);
+    dispatch(a);
+  };
+  useEffect(() => {
+    if (!early || !myTurn || S.pending || S.main || S.awaitingFirst || S.over) return;
+    setEarly(null);
+    if (cardAt(early)?.id !== early.id) return; // it was taken or reserved in the meantime
+    setSkipped(true);
+    dispatch({ type: 'card', src: early.src, l: early.l, i: early.i });
+  }, [early, myTurn, S]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Speed mode: each turn has a time limit. When it runs out, the computer plays the rest of the turn for that player.
+  // Online the server checks the time itself, so either screen may ask; it asks again every few seconds until it is done.
+  const limit = S.turnSeconds || 0;
+  const [deadline, setDeadline] = useState(null);
+  // The deadline belongs to one turn, so the moment a turn ends its expired deadline cannot end the next one too.
+  useEffect(() => { setDeadline(limit && !S.over && !S.awaitingFirst ? { turn: S.turn, at: Date.now() + limit * 1000 } : null); }, [limit, S.turn, S.over, S.awaitingFirst]);
+  const [clock, setClock] = useState(() => Date.now());
+  useEffect(() => {
+    if (!deadline) return undefined;
+    const id = setInterval(() => setClock(Date.now()), 250);
+    return () => clearInterval(id);
+  }, [deadline]);
+  const secondsLeft = deadline && deadline.turn === S.turn ? Math.max(0, Math.ceil((deadline.at - clock) / 1000)) : null;
+  const timeUp = secondsLeft === 0;
+  useEffect(() => {
+    if (!timeUp || (vsAi && S.cur === 1)) return undefined; // the computer plays its own turns
+    if (!online) { adopt(playOutTurn(Sref.current), revRef.current); return undefined; }
+    dispatch({ type: 'timeout' });
+    const id = setInterval(() => dispatch({ type: 'timeout' }), 3000);
+    return () => clearInterval(id);
+  }, [timeUp, S.turn]); // eslint-disable-line react-hooks/exhaustive-deps
   // Layout numbers. The cards get the size their rows allow, the board takes what is left, and any
   // spare width goes to the players, the cards and the board in that order of need.
   const prompt = statusText(S);
@@ -429,6 +470,10 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
     return () => document.removeEventListener('pointerdown', away);
   }, [hovered]);
   // While you must steal a token, the opponent's hand stays open so you can pick from it.
+  // Your own hand goes at the bottom (or the top, in Settings). In local play that is the player whose turn it is.
+  const handsBottom = bottomPref.use();
+  const meIdx = seat ?? S.cur;
+  const order = handsBottom ? [1 - meIdx, meIdx] : [meIdx, 1 - meIdx];
   const forcedHand = (pd?.type === 'steal' || pd?.type === 'wild') && myTurn;
   const shownHand = pd?.type === 'steal' && myTurn ? 1 - S.cur : pd?.type === 'wild' && myTurn ? S.cur : hovered;
   // On a phone the opened hand takes the place of that player's small hand below the board, so the board and the
@@ -447,7 +492,7 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
       {/* Closing by hand works on touch screens too, where there is no hover to leave. */}
       {!forcedHand && <button type="button" aria-label="Close" title="Close" className="absolute right-2 top-2 z-10 rounded-md px-2 text-2xl leading-none text-white/80 hover:bg-white/10 hover:text-white" onClick={() => { closedHand.current = hovered; setHovered(null); }}>✕</button>}
       <div className="flex h-full flex-col" style={{ width: tall ? '100%' : strip ? padX + boardColW : sideW + 12 + boardColW - 12 }}>
-        <Player S={S} idx={shownHand} dispatch={pdispatch} onInspect={setInspect} colW={Math.floor(((tall ? w - 40 : strip ? padX + boardColW + 12 : sideW + 12 + boardColW) - 36 - (kinds(S).length) * 12) / (kinds(S).length + 1))} viewer={seat} buying={buying} zoomed wide />
+        <Player S={S} idx={shownHand} earlyId={early?.id} dispatch={pdispatch} onInspect={setInspect} colW={Math.floor(((tall ? w - 40 : strip ? padX + boardColW + 12 : sideW + 12 + boardColW) - 36 - (kinds(S).length) * 12) / (kinds(S).length + 1))} viewer={seat} buying={buying} zoomed wide />
         {forcedHand && prompt && (
           <div className="hintbox mt-3 flex min-h-[90px] shrink-0 items-center px-8 py-5 font-bold leading-snug text-white" style={{ fontSize: cell * 0.155 }}>{prompt}</div>
         )}
@@ -456,9 +501,9 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
   );
   const playersColumn = (
     <div className={cn('relative min-h-0', tall ? (stacked ? 'order-2 flex flex-col gap-3' : 'order-2 grid grid-cols-2 gap-3') : strip ? 'grid grid-cols-2 gap-3' : 'flex flex-col gap-3')} style={strip ? { gridColumn: '1 / -1', gridRow: 2, height: stripH } : undefined} onPointerLeave={(e) => { if (e.pointerType !== 'mouse') return; closedHand.current = null; setHovered(null); }}>
-      {[0, 1].map((i) => (tall && i === shownHand ? openHand : (
+      {order.map((i) => (tall && i === shownHand ? openHand : (
         <div key={i} data-hand className="flex min-h-0 flex-1 flex-col" style={stacked ? { minHeight: 150, flex: 'none' } : undefined} onClick={(e) => { if (!e.target.closest('[data-zone="res"]')) { closedHand.current = null; setHovered(i); } }} onPointerOver={(e) => { if (e.pointerType !== 'mouse' || closedHand.current === i) return; closedHand.current = null; setHovered(e.target.closest('[data-zone="res"]') ? null : i); }}>
-          <Player S={S} idx={i} dispatch={pdispatch} onInspect={setInspect} colW={colW} viewer={seat} buying={buying} summary horizontal={strip || stacked} compact={stacked} />
+          <Player S={S} idx={i} earlyId={early?.id} dispatch={pdispatch} onInspect={setInspect} colW={colW} viewer={seat} buying={buying} summary horizontal={strip || stacked} compact={stacked} />
         </div>
       )))}
       {!tall && openHand}
@@ -630,6 +675,7 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
         <div>
           <div className="stage relative flex flex-col gap-2 p-2.5" onClick={(e) => { if (e.currentTarget.contains(e.target) && !e.target.closest('[data-card-id], [data-keep]')) setInspect(null); }} style={tall ? { width: w, minHeight: h, zoom: k, '--cell': `${cell}px` } : { width: w, height: h, transform: `scale(${k})`, transformOrigin: '0 0', '--cell': `${cell}px` }}>
             <div data-keep className={cn('z-30 flex items-center gap-1.5', tall ? 'justify-end' : 'absolute right-3 top-3')} > 
+              {secondsLeft != null && <span title="Time left for this turn" className={cn('rounded-md px-2.5 py-1 text-sm font-bold tabular-nums text-white', secondsLeft <= 5 ? 'bg-red-600' : 'bg-black/30')}>⏱ {secondsLeft}s</span>}
               {S.over && !overOpen && <Button variant="ghost" className="h-10 px-3 text-sm text-white hover:bg-white/10 hover:text-white" onClick={() => setOverOpen(true)}>Game over</Button>}
               <Button variant="ghost" className="h-10 gap-2 px-3 text-sm text-white hover:bg-white/10 hover:text-white" onClick={() => setShowSettings(true)}><Pic name="settings" size={22} /> Settings</Button>
             </div>
@@ -693,8 +739,8 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
                     {S.cdeck.length > 0 && <CardBack level="cf" label="CF" count={S.cdeck.length} onClick={guard(() => dispatch({ type: 'card', src: 'cdeck' }))} />}
                     {S.crow.map((c, i) => (
                       <Dealt key={c.id} fresh={dealt.includes(c.id)} level="cf">
-                        <CfCard card={c} selected={S.selCard?.src === 'cf' && S.selCard.i === i}
-                          afford={plans(c) || pd?.type === 'freeCf'} onClick={look(c, guard(() => dispatch({ type: 'card', src: 'cf', i })))} />
+                        <CfCard card={c} selected={(S.selCard?.src === 'cf' && S.selCard.i === i) || early?.id === c.id}
+                          afford={plans(c) || pd?.type === 'freeCf'} onClick={look(c, () => pdispatch({ type: 'card', src: 'cf', i }))} />
                       </Dealt>
                     ))}
                   </div>
@@ -704,8 +750,8 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
                     {S.decks[l].length > 0 && <CardBack level={l + 1} label={`L${l + 1}`} count={S.decks[l].length} onClick={guard(() => dispatch({ type: 'card', src: 'deck', l }))} />}
                     {S.pyr[l].map((c, i) => (
                       <Dealt key={c.id} fresh={dealt.includes(c.id)} level={l + 1}>
-                        <JewelCard card={c} selected={S.selCard?.src === 'pyr' && S.selCard.l === l && S.selCard.i === i}
-                          afford={plans(c)} onClick={look(c, guard(() => dispatch({ type: 'card', src: 'pyr', l, i })))} />
+                        <JewelCard card={c} selected={(S.selCard?.src === 'pyr' && S.selCard.l === l && S.selCard.i === i) || early?.id === c.id}
+                          afford={plans(c)} onClick={look(c, () => pdispatch({ type: 'card', src: 'pyr', l, i }))} />
                       </Dealt>
                     ))}
                   </div>

@@ -7,6 +7,7 @@
  * runs on Cloudflare and in tests.
  */
 import { createGame, reduce } from '../../src/engine/engine.js';
+import { playOutTurn } from '../../src/engine/bot.js';
 
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 const QUEUE_WAIT = 70 * 1000; // a waiting ticket older than this is dropped
@@ -84,7 +85,7 @@ export async function handle(request, env) {
     if (method === 'POST' && parts.length === 2) {
       const body = await readJson(request);
       const source = body.source === 'official' ? 'official' : 'random';
-      const { code, tokens } = await createRoom(db, { exp: !!body.exp, source, paired: false, names: [cleanName(body.name)], options: { randomCards: !!body.randomCards, randomRoyals: !!body.randomRoyals } });
+      const { code, tokens } = await createRoom(db, { exp: !!body.exp, source, paired: false, names: [cleanName(body.name)], options: { randomCards: !!body.randomCards, randomRoyals: !!body.randomRoyals, turnSeconds: body.turnSeconds } });
       return json({ code, seat: 0, token: tokens[0] });
     }
 
@@ -148,11 +149,18 @@ export async function handle(request, env) {
       const mine = S.awaitingFirst ? seat === 0 && action.type === 'chooseFirst' : S.cur === seat;
       const resign = action.type === 'resign';
       const view = action.type === 'view'; // the shared look can be changed by either player at any time
-      if (!mine && !resign && !view) return json({ ok: false, reason: 'not-your-turn', ...roomView(row, seat) });
-      const safe = resign ? { type: 'resign', player: seat } : view ? { type: 'view', look: action.look, counters: action.counters } : action;
+      // Speed mode: once a turn's time is up (checked here, with a little slack), either player may have it played out.
+      const timeout = action.type === 'timeout';
+      if (timeout && (!S.turnSeconds || S.awaitingFirst || Date.now() < (S.turnAt ?? row.last_move) + S.turnSeconds * 1000 - 3000)) {
+        return json({ ok: false, reason: 'early', ...roomView(row, seat) });
+      }
+      if (!mine && !resign && !view && !timeout) return json({ ok: false, reason: 'not-your-turn', ...roomView(row, seat) });
+      const safe = resign ? { type: 'resign', player: seat } : view ? { type: 'view', look: action.look, counters: action.counters } : timeout ? { type: 'timeout' } : action;
 
       let next;
-      try { next = reduce(S, safe); } catch { return json({ ok: false, reason: 'illegal', ...roomView(row, seat) }); }
+      try { next = timeout ? playOutTurn(S) : reduce(S, safe); } catch { return json({ ok: false, reason: 'illegal', ...roomView(row, seat) }); }
+      // The server keeps when each turn started, so the time limit is the same for both players.
+      if (next.turn !== S.turn || (S.awaitingFirst && !next.awaitingFirst)) next.turnAt = Date.now();
       // The engine answers a refused move with a copy that only carries a message, so compare the games
       // without the message: if nothing else changed, the move was not allowed.
       if (sameGame(S, next)) return json({ ok: false, reason: 'illegal', message: next.toast || undefined, ...roomView(row, seat) });

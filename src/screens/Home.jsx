@@ -9,7 +9,7 @@ import { Pic } from '@/components/Art.jsx';
 import { Field, GemRow, NameChoice, NameField, Segmented } from './parts.jsx';
 import { loadSave } from '../lib/saves.js';
 import GameSettings from '@/components/GameSettings.jsx';
-import { cardsPref, expPref, useLook } from '../lib/look.js';
+import { cardsPref, expPref, speedPref, speedSecondsPref, useLook } from '../lib/look.js';
 
 const MODES = [
   { key: 'device', pic: 'friends', title: 'Local play' },
@@ -28,10 +28,10 @@ function CodeEntry({ onJoined }) {
   const [busy, setBusy] = useState(false);
   const [askName, setAskName] = useState(false);
   const [seats, setSeats] = useState(null); // the two names, when the game is full and this player has to say which one they are
-  const join = async () => {
+  const join = async (c = code) => {
     setBusy(true);
     setError('');
-    try { onJoined(await api.joinRoom(code, name.trim())); } catch (e) {
+    try { onJoined(await api.joinRoom(c, name.trim())); } catch (e) {
       if (e.reason === 'full' && e.names) setSeats(e.names);
       else { setError(e.message); if (e.reason === 'needname' || e.reason === 'taken') setAskName(true); }
       setBusy(false);
@@ -58,7 +58,13 @@ function CodeEntry({ onJoined }) {
       <input
         autoFocus
         value={code}
-        onChange={(e) => { setCode(e.target.value.replace(/\D/g, '').slice(0, 5)); setError(''); }}
+        onChange={(e) => {
+          const next = e.target.value.replace(/\D/g, '').slice(0, 5);
+          setCode(next);
+          setError('');
+          // A whole code joins straight away when there is a name to join with.
+          if (next.length === 5 && next !== code && name.trim() && !busy) join(next);
+        }}
         onKeyDown={(e) => e.key === 'Enter' && code.length === 5 && join()}
         inputMode="numeric"
         placeholder="00000"
@@ -66,24 +72,25 @@ function CodeEntry({ onJoined }) {
       />
       {error && <p className="text-sm text-amber-400">{error}</p>}
       <DialogFooter>
-        <Button onClick={join} disabled={code.length < 5 || busy}>{busy && <Loader2 className="animate-spin" />}Join game</Button>
+        <Button onClick={() => join()} disabled={code.length < 5 || busy}>{busy && <Loader2 className="animate-spin" />}Join game</Button>
       </DialogFooter>
     </div>
   );
 }
 
-function GameDialog({ mode, exp, resumable, onClose, onStart, onJoined, onResume }) {
+function GameDialog({ mode, exp, resumable, rejoin, onClose, onStart, onJoined, onResume, onQuick }) {
   const [opts, setOpts] = useState({ source: 'random', difficulty: 'medium' });
   const [tab, setTab] = useState('create');
   const [busy, setBusy] = useState(false);
   const set = (patch) => setOpts((o) => ({ ...o, ...patch }));
   // With an unfinished game saved, the same dialog asks whether to resume it.
-  const title = resumable ? 'Resume your game?' : MODES.find((m) => m.key === mode).title;
+  const title = resumable || rejoin ? 'Resume your game?' : MODES.find((m) => m.key === mode).title;
   // Names are set in Settings. An online game needs one, so it is asked for here only when none is saved yet.
   const [name, setName] = useState(savedName);
   const [needsName] = useState(() => mode === 'online' && !savedName().trim());
   const name2 = mode === 'device' ? savedName2() : '';
   const go = async () => {
+    if (mode === 'quick') { onQuick(); return; }
     setBusy(true);
     rememberName(name.trim());
     await onStart({ mode, exp, ...opts, name: name.trim(), ...(name2 && { name2 }) });
@@ -102,8 +109,14 @@ function GameDialog({ mode, exp, resumable, onClose, onStart, onJoined, onResume
             <>
               {needsName && <Field label="Your name"><NameField autoFocus value={name} onChange={setName} onEnter={() => name.trim() && go()} /></Field>}
               {mode === 'ai' && <Field label="Difficulty"><Segmented value={opts.difficulty} onChange={(v) => set({ difficulty: v })} options={DIFFICULTIES} /></Field>}
+              {rejoin && <p className="text-sm text-muted-foreground">Your online game is still going: {rejoin.names.join(' vs ')}, code {rejoin.code}.</p>}
               <DialogFooter>
-                {resumable ? (
+                {rejoin ? (
+                  <>
+                    <Button variant="outline" onClick={go} disabled={busy}>New game</Button>
+                    <Button onClick={() => onJoined({ code: rejoin.code, seat: rejoin.seat })}>Resume game</Button>
+                  </>
+                ) : resumable ? (
                   <>
                     <Button variant="outline" onClick={go} disabled={busy}>New game</Button>
                     <Button onClick={() => onResume(mode, name.trim(), name2)}>Resume game</Button>
@@ -131,11 +144,12 @@ export default function Home({ onStart, onJoined, onQuick, onResume }) {
   const exp = expPref.use();
   // The printed look has no pictures for made-up cards or the extra royal, so those options are left out with it.
   const randomCards = false; // the random card option was removed
-  const start = (o) => onStart({ ...o, randomCards, randomRoyals: randomCards });
+  // Speed mode, chosen in Settings, gives the new game a time limit per turn.
+  const start = (o) => onStart({ ...o, randomCards, randomRoyals: randomCards, turnSeconds: speedPref.get() ? speedSecondsPref.get() : 0 });
   // Names are saved in Settings, so local play starts at once (unless there is a game to resume) and online play
   // goes straight to finding an opponent. The other modes open their setup dialog first.
   const pick = (key) => {
-    if (key === 'quick') onQuick();
+    if (key === 'quick' && rejoin?.kind !== 'quick') onQuick();
     else if (key === 'device' && !loadSave('device')) start({ mode: 'device', exp, source: 'random', name: savedName(), name2: savedName2() });
     else setOpen(key);
   };
@@ -149,15 +163,6 @@ export default function Home({ onStart, onJoined, onQuick, onResume }) {
           <GemRow size={44} />
           <h1 className="text-5xl font-extrabold tracking-tight [@media(max-height:520px)]:text-3xl">Splendor Duel</h1>
                   </div>
-        {rejoin && (
-          <button type="button" onClick={() => onJoined({ code: rejoin.code, seat: rejoin.seat })} className="flex w-full items-center gap-4 rounded-xl border border-primary bg-card p-4 text-left transition hover:bg-accent">
-            <Pic name="online" size={44} />
-            <span>
-              <span className="block font-semibold">Rejoin your online game</span>
-              <span className="block text-sm text-muted-foreground">{rejoin.names.join(' vs ')} · code {rejoin.code}</span>
-            </span>
-          </button>
-        )}
         <div className="grid w-full gap-3 sm:grid-flow-col sm:grid-cols-2 sm:grid-rows-2 [@media(max-height:520px)]:grid-flow-row [@media(max-height:520px)]:grid-cols-4 [@media(max-height:520px)]:grid-rows-1 [@media(max-height:520px)]:gap-2">
           {MODES.map(({ key, pic, title }) => (
             <button
@@ -176,7 +181,7 @@ export default function Home({ onStart, onJoined, onQuick, onResume }) {
         </div>
       </div>
 
-      {open && <GameDialog mode={open} exp={exp} resumable={(open === 'device' || open === 'ai') && !!loadSave(open)} onClose={() => setOpen(null)} onStart={start} onJoined={onJoined} onResume={onResume} />}
+      {open && <GameDialog mode={open} exp={exp} resumable={(open === 'device' || open === 'ai') && !!loadSave(open)} rejoin={rejoin?.kind === open ? rejoin : null} onClose={() => setOpen(null)} onStart={start} onJoined={onJoined} onResume={onResume} onQuick={onQuick} />}
       {showSettings && (
         <GameSettings onClose={() => setShowSettings(false)}>
           <Button variant="outline" className="gap-2" onClick={() => { setShowSettings(false); setShowRules(true); }}><Pic name="rules" size={20} /> Rules</Button>

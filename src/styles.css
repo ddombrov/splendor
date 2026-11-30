@@ -37,7 +37,7 @@
 }
 .card:hover { transform: translateY(-3px); }
 .card.l1 { --lvl: #4aa174; } .card.l2 { --lvl: #d0a248; } .card.l3 { --lvl: #5b8bd6; }
-.card.afford { box-shadow: 0 0 0 2px rgb(var(--glow, 95, 197, 138)); }
+.card.afford { box-shadow: 0 0 0 3px #ffd84a; }
 .card.sel { transform: translateY(-6px); box-shadow: 0 0 0 2px var(--gold); }
 .card .art { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding-bottom: 6px; opacity: 0.9; }
 .card .ptsrow { position: absolute; left: 9px; top: 5px; display: flex; align-items: center; gap: 4px; }
@@ -169,10 +169,8 @@
 .dealt > .card { backface-visibility: hidden; }
 .dealtback { position: absolute; inset: 0; transform: rotateY(180deg); backface-visibility: hidden; }
 
-/* cards the player can buy right now glow in their own colour: a wild card in a rainbow, a counterfeiter in purple */
-.card.afford { box-shadow: 0 0 0 2px rgb(var(--glow, 95, 197, 138)), 0 0 12px 3px rgba(var(--glow, 95, 197, 138), 0.85); }
-.card.afford.k-wild { box-shadow: 0 0 0 2px #fff, -5px 0 12px 2px rgba(255, 93, 115, 0.85), 5px 0 12px 2px rgba(79, 140, 255, 0.85), 0 -5px 12px 2px rgba(255, 210, 94, 0.85), 0 5px 12px 2px rgba(79, 209, 139, 0.85); }
-.royal.afford { box-shadow: 0 0 0 2px var(--gold), 0 0 12px 3px rgba(217, 177, 90, 0.85); }
+/* cards the player can buy right now glow bright gold and are lightened: no card has a gold edge, so it stands out on every colour */
+.card.afford, .royal.afford { box-shadow: 0 0 0 3px #ffd84a, 0 0 18px 7px rgba(255, 216, 74, 0.9); filter: brightness(1.18); }
 .card.royal.sel { box-shadow: 0 0 0 3px #facc15, 0 0 14px 4px rgba(250, 204, 21, 0.8); }
 
 /* original look: printed card faces and photographed card backs */

@@ -155,6 +155,20 @@ describe.skipIf(!sqliteAvailable)('the game server', () => {
       expect(seen.S.view).toEqual({ look: 'classic', counters: true });
     });
 
+    it('in speed mode, lets either player have a turn played out once its time is up, and not before', async () => {
+      const host = (await api('POST', '/api/rooms', { turnSeconds: 15 })).body;
+      const guest = (await api('POST', `/api/rooms/${host.code}/join`, { name: 'Guest' })).body;
+      const act = (who, action, baseRev) => api('POST', `/api/rooms/${host.code}/action`, { token: who.token, baseRev, action }).then((r) => r.body);
+      const started = await act(host, { type: 'chooseFirst', player: 0 }, 0);
+      expect(started.S.turnSeconds).toBe(15);
+      expect((await act(guest, { type: 'timeout' }, 1)).reason).toBe('early');
+      editState(host.code, (S) => { S.turnAt = Date.now() - 20_000; });
+      const played = await act(guest, { type: 'timeout' }, 1);
+      expect(played.ok).toBe(true);
+      expect(played.S.cur).toBe(1);
+      expect(played.S.log[0]).toMatch(/ran out of time/);
+    });
+
     it('refuses an action that changes nothing', async () => {
       const { host, act } = await startGame();
       const a = await act(host, { type: 'chooseFirst', player: 0 }, 0);

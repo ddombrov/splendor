@@ -627,6 +627,12 @@ describe('saying how a player won', () => {
     p.cards = [card('red', 0, 5), card('blue', 0, 5)];
     expect(winReason(p)).toBe('10 crowns');
   });
+
+  it('names every win condition met at once', () => {
+    const p = createGame(false, 1, 0).players[0];
+    p.cards = [card('black', 5, 5), card('black', 5, 5), card('red', 10)];
+    expect(winReason(p)).toBe('20 prestige points, 10 crowns, 10 points from black cards and 10 points from red cards');
+  });
 });
 
 describe('winning ends the game at once', () => {

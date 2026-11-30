@@ -36,7 +36,7 @@ const TokenStat = ({ p, big }) => {
   );
 };
 
-export default function Player({ S, idx, dispatch, onInspect, colW = 52, viewer = null, buying = false, onOpen = null, zoomed = false, wide = false, summary = false, expanded = false, horizontal = false, compact = false }) {
+export default function Player({ S, idx, earlyId = null, dispatch, onInspect, colW = 52, viewer = null, buying = false, onOpen = null, zoomed = false, wide = false, summary = false, expanded = false, horizontal = false, compact = false }) {
   const p = S.players[idx];
   const fitRef = useRef(null);
   const handRef = useRef(null);
@@ -114,7 +114,7 @@ export default function Player({ S, idx, dispatch, onInspect, colW = 52, viewer 
     </div>
   );
   const reserved = (c, i) => (showReserved ? (
-    <JewelCard key={c.id} card={c} selected={S.selCard?.src === 'res' && S.selCard.i === i} afford={buying && idx === S.cur && !!plan(S, p, c)} onClick={() => { onInspect?.(c); dispatch({ type: 'card', src: 'res', i }); }} />
+    <JewelCard key={c.id} card={c} selected={(S.selCard?.src === 'res' && S.selCard.i === i) || earlyId === c.id} afford={buying && idx === S.cur && !!plan(S, p, c)} onClick={() => { onInspect?.(c); dispatch({ type: 'card', src: 'res', i }); }} />
   ) : (
     <CardBack key={c.id} level="hidden" />
   ));
@@ -122,7 +122,7 @@ export default function Player({ S, idx, dispatch, onInspect, colW = 52, viewer 
   if (summary && horizontal) {
     // The token columns share the room they have: when all of them do not fit at full size, every column
     // shrinks by the same amount, so the tokens stay round and equal and the cards under them shrink to match.
-    const cw = rowW ? Math.max(14, Math.min(31, Math.floor((rowW - 4 * (all.length - 1)) / all.length))) : 31;
+    const cw = rowW ? Math.max(14, Math.min(compact ? 40 : 31, Math.floor((rowW - 4 * (all.length - 1)) / all.length))) : 31;
     const ch = Math.round(cw * 1.516);
     // The bottom row lines up with the columns: reserved cards under the first columns (blue, white, green, and black
     // and red with the five-reserve power), royal cards from the right under pearl and gold, then further left if
@@ -142,10 +142,11 @@ export default function Player({ S, idx, dispatch, onInspect, colW = 52, viewer 
       return <div key={`gap${col}`} style={{ width: cw }} />;
     });
     return (
-      <Card data-dest-tokens={idx} data-dest-cards={idx} data-dest-res={idx} className={cn('handboard min-h-0 flex-1 flex-row items-stretch gap-2.5 overflow-hidden px-3 py-2', active && 'outline outline-[3px] -outline-offset-3 outline-[#ffd25e]')}>
-        <div className="flex shrink-0 flex-col justify-center gap-1" style={{ width: 'clamp(160px, 30%, 300px)' }}>
-          <h3 className="text-base font-bold">{p.name}</h3>
-          <Stats p={p} />
+      <Card data-dest-tokens={idx} data-dest-cards={idx} data-dest-res={idx} className={cn('handboard min-h-0 flex-1 items-stretch overflow-hidden px-3 py-2', compact ? 'flex-col gap-1.5' : 'flex-row gap-2.5', active && 'outline outline-[3px] -outline-offset-3 outline-[#ffd25e]')}>
+        {/* On a phone the name and stats sit in a row above the tokens, so the columns get the whole width. */}
+        <div className={cn('flex shrink-0', compact ? 'items-center gap-3' : 'flex-col justify-center gap-1')} style={compact ? undefined : { width: 'clamp(160px, 30%, 300px)' }}>
+          <h3 className="shrink-0 text-base font-bold">{p.name}</h3>
+          <div className={compact ? 'min-w-0 flex-1' : undefined}><Stats p={p} /></div>
         </div>
         <div ref={rowRef} className="flex min-w-0 flex-1 justify-center pt-1">
         <div className="flex flex-col">
