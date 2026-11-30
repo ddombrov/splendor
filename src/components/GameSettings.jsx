@@ -75,7 +75,7 @@ export default function GameSettings({ onClose, inGame = false, current, locked 
     { key: 'look', title: 'Original look' },
     ...(inGame && maaikeGame ? [{ key: 'maaike', title: 'Maaike version' }] : []),
     { key: 'counters', title: 'Card counters' },
-    { key: 'bottom', title: 'Your hand at the bottom', text: 'In local play, the hand of the player whose turn it is.' },
+    { key: 'bottom', title: 'Your hand at the bottom' },
     // Speed mode is chosen before a game starts, like the expansion.
     ...(inGame ? [] : [{ key: 'speed', title: 'Speed mode', text: 'Each turn has a time limit. When it runs out, the computer plays an easy move for that player.' }]),
   ];
