@@ -128,13 +128,17 @@ export function plan(S, p, card) {
  * One card can meet several at once, and then every one is named.
  */
 export function winReason(p) {
+  const met = winConditions(p);
+  if (!met.length) return null;
+  return met.length === 1 ? met[0] : `${met.slice(0, -1).join(', ')} and ${met.at(-1)}`;
+}
+function winConditions(p) {
   const hasR = (ab) => p.royals.some((r) => r.ab === ab);
   const met = [];
   if (pts(p) >= 20) met.push(`${pts(p)} prestige points`);
   if (crowns(p) >= (hasR('w9k') ? 9 : 10)) met.push(`${crowns(p)} crowns`);
   COLORS.filter((c) => colorPts(p, c) >= (hasR('w9c') ? 9 : 10)).forEach((c) => met.push(`${colorPts(p, c)} points from ${c} cards`));
-  if (!met.length) return null;
-  return met.length === 1 ? met[0] : `${met.slice(0, -1).join(', ')} and ${met.at(-1)}`;
+  return met;
 }
 
 export function endOptions(S) {
@@ -338,8 +342,10 @@ function doBuy(S, color) {
   if (!pl) return;
   if (card.bonus === 'wild' && !color) {
     const cs = ownedColors(p);
-    if (cs.length > 1) { S.pending = { type: 'wild', colors: cs }; return; }
-    color = cs[0];
+    // A purchase that wins the game does not ask for a colour: it takes the one meeting the most win conditions.
+    const wins = cs.map((c) => [c, winConditions({ ...p, cards: [...p.cards, { ...card, color: c }] }).length]).sort((x, y) => y[1] - x[1]);
+    if (cs.length > 1 && !wins[0][1]) { S.pending = { type: 'wild', colors: cs }; return; }
+    color = wins[0]?.[0] ?? cs[0];
   }
   for (const k of kinds(S)) { p.tok[k] -= pl.pay[k]; toBag(S, k, pl.pay[k]); }
   p.tok.gold -= pl.pay.gold; toBag(S, 'gold', pl.pay.gold);

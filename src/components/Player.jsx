@@ -122,7 +122,7 @@ export default function Player({ S, idx, earlyId = null, dispatch, onInspect, co
   if (summary && horizontal) {
     // The token columns share the room they have: when all of them do not fit at full size, every column
     // shrinks by the same amount, so the tokens stay round and equal and the cards under them shrink to match.
-    const cw = rowW ? Math.max(14, Math.min(compact ? 40 : 31, Math.floor((rowW - 4 * (all.length - 1)) / all.length))) : 31;
+    const cw = rowW ? Math.max(14, Math.min(compact ? 64 : 31, Math.floor((rowW - 4 * (all.length - 1)) / all.length))) : 31;
     const ch = Math.round(cw * 1.516);
     // The bottom row lines up with the columns: reserved cards under the first columns (blue, white, green, and black
     // and red with the five-reserve power), royal cards from the right under pearl and gold, then further left if
@@ -270,7 +270,7 @@ export default function Player({ S, idx, earlyId = null, dispatch, onInspect, co
               {owned.length > 0 && (
                 <div className="compact-cards relative shrink-0" style={{ width: colW, height: (owned.length - 1) * strip + full, '--z': z }}>
                   {owned.map((card, i) => (
-                    <div key={card.id} className="absolute left-0 cursor-zoom-in" style={{ top: i * strip, width: colW, zIndex: i }} onClick={() => onInspect?.(card)}>
+                    <div key={card.id} className={cn('absolute left-0', !pick && 'cursor-zoom-in')} style={{ top: i * strip, width: colW, zIndex: i }} onClick={() => !pick && onInspect?.(card)}>
                       {ownedCard(card)}
                     </div>
                   ))}

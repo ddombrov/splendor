@@ -15,6 +15,12 @@ export function writeSave(session, S) {
   } catch { /* storage is full or blocked; the game just is not saved */ }
 }
 
+/** A saved game worth offering to resume: not finished, and at least one turn played. */
+export function resumableSave(mode) {
+  const v = loadSave(mode);
+  return v && (v.S.turn > 0 || v.S.log.length > 2) ? v : null;
+}
+
 export function clearSave(mode) {
   try { localStorage.removeItem(key(mode)); } catch { /* ignore */ }
 }

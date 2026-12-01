@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import confetti from 'canvas-confetti';
-import { Check, Copy, Loader2, ListChecks, History, ChevronDown, TriangleAlert, CircleCheck, Circle, Swords, ScrollText, RefreshCw, Hand, Bookmark, ShoppingCart } from 'lucide-react';
+import { Check, Copy, Maximize2, Minimize2, Loader2, ListChecks, History, ChevronDown, TriangleAlert, CircleCheck, Circle, Swords, ScrollText, RefreshCw, Hand, Bookmark, ShoppingCart } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -18,7 +18,7 @@ import Player from './components/Player.jsx';
 import Rules from './components/Rules.jsx';
 import GameSettings from './components/GameSettings.jsx';
 import GameLog from './components/GameLog.jsx';
-import { applyView, bottomPref, classicCardFile, isInfiniteName, isMaaikeName, setMaaikeGame, useLook } from './lib/look.js';
+import { applyView, bottomPref, classicCardFile, localBottomPref, isInfiniteName, isMaaikeName, setMaaikeGame, useLook } from './lib/look.js';
 import { TokenArt, Scroll, Mini, CompleteIcon, Pic } from './components/Art.jsx';
 import { computeLayout } from './layout.js';
 import { clearSave, loadSave, writeSave } from './lib/saves.js';
@@ -429,11 +429,12 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
     const el = cardsRef.current;
     if (!el || mode === 'tall' || !el.lastElementChild) return;
     const box = el.getBoundingClientRect();
-    const used = el.lastElementChild.getBoundingClientRect().bottom - box.top;
+    const pad = parseFloat(getComputedStyle(el).paddingTop) * (box.width / (el.offsetWidth || 1)); // room kept for the glow
+    const used = el.lastElementChild.getBoundingClientRect().bottom - box.top - pad;
     if (!box.height || !used) return;
     const widest = Math.max(...[...el.querySelectorAll('.rowline')].map((r) => r.scrollWidth * (box.width / el.clientWidth)));
-    const byWidth = widest ? (box.width / widest) : 1;
-    const next = Math.min(zs * ((box.height - 2) / used), zs * byWidth * 0.995, 1.35 / Math.max(cardZoom, 0.01) * cardZoom);
+    const byWidth = widest ? ((box.width - 2 * pad) / widest) : 1;
+    const next = Math.min(zs * ((box.height - 2 * pad - 2) / used), zs * byWidth * 0.995, 1.35 / Math.max(cardZoom, 0.01) * cardZoom);
     const clamped = Math.max(0.45, Math.min(next, 1.5));
     if (Math.abs(clamped - zs) / zs > 0.008) setZFix({ key: zKey, s: clamped });
   }, [zKey, zs, S.pyr, S.royals.length, S.crow.length, mode, vp.vw, vp.vh]);
@@ -470,37 +471,57 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
     return () => document.removeEventListener('pointerdown', away);
   }, [hovered]);
   // While you must steal a token, the opponent's hand stays open so you can pick from it.
-  // Your own hand goes at the bottom (or the top, in Settings). In local play that is the player whose turn it is.
+  // Against the computer and online, your own hand goes at the bottom (or the top, in Settings). In local play the
+  // hands stay put unless Settings asks for the current player's hand at the bottom.
   const handsBottom = bottomPref.use();
+  const localBottom = localBottomPref.use();
   const meIdx = seat ?? S.cur;
-  const order = handsBottom ? [1 - meIdx, meIdx] : [meIdx, 1 - meIdx];
+  const order = seat == null ? (localBottom ? [1 - meIdx, meIdx] : [0, 1]) : handsBottom ? [1 - meIdx, meIdx] : [meIdx, 1 - meIdx];
+  const colRef = useRef(null);
+  const boardColRef = useRef(null);
   const forcedHand = (pd?.type === 'steal' || pd?.type === 'wild') && myTurn;
   const shownHand = pd?.type === 'steal' && myTurn ? 1 - S.cur : pd?.type === 'wild' && myTurn ? S.cur : hovered;
   // On a phone the opened hand takes the place of that player's small hand below the board, so the board and the
   // other hand stay in view and the page just grows.
+  // While stealing on a wider screen, the other player's hand covers only the board, so this player's own hand
+  // (and what they are saving up for) stays in view. Its place is measured from the board column itself.
+  const stealing = pd?.type === 'steal' && myTurn && !tall;
+  const [stealBox, setStealBox] = useState(null);
+  useLayoutEffect(() => {
+    const col = colRef.current, board = boardColRef.current;
+    if (!stealing || !col || !board) { if (stealBox) setStealBox(null); return; }
+    const a = col.getBoundingClientRect(), b = board.getBoundingClientRect();
+    const sc = a.width / (col.offsetWidth || 1);
+    const next = { left: (b.left - a.left) / sc, top: (b.top - a.top) / sc, width: b.width / sc, height: b.height / sc };
+    if (!stealBox || Object.keys(next).some((key) => Math.abs(next[key] - stealBox[key]) > 1)) setStealBox(next);
+  });
+  const handWidth = tall ? w - 40 : stealing && stealBox ? stealBox.width : strip ? padX + boardColW + 12 : sideW + 12 + boardColW;
   const openHand = shownHand != null && (
     <div
       key="open"
       ref={openRef}
-      className={tall ? 'handboard relative col-span-2 p-4' : 'handboard absolute z-30 p-4'}
+      className={cn(tall ? 'handboard relative col-span-2 p-4' : 'handboard absolute z-30 p-4', shownHand === S.cur && !S.awaitingFirst && 'outline outline-[3px] -outline-offset-3 outline-[#ffd25e]')}
       style={tall
         ? { backgroundColor: '#17403a' }
-        : strip
-          ? { left: -10, bottom: -10, height: h, width: padX + boardColW + 22, backgroundColor: '#17403a' }
-          : { left: -10, top: -10, height: 'calc(100% + 20px)', width: sideW + 12 + boardColW + 20, backgroundColor: '#17403a' }}
+        : stealing && stealBox
+          ? { ...stealBox, backgroundColor: '#17403a' }
+          : strip
+            ? { left: -10, bottom: -10, height: h, width: padX + boardColW + 22, backgroundColor: '#17403a' }
+            : { left: -10, top: -10, height: 'calc(100% + 20px)', width: sideW + 12 + boardColW + 20, backgroundColor: '#17403a' }}
     >
       {/* Closing by hand works on touch screens too, where there is no hover to leave. */}
       {!forcedHand && <button type="button" aria-label="Close" title="Close" className="absolute right-2 top-2 z-10 rounded-md px-2 text-2xl leading-none text-white/80 hover:bg-white/10 hover:text-white" onClick={() => { closedHand.current = hovered; setHovered(null); }}>✕</button>}
-      <div className="flex h-full flex-col" style={{ width: tall ? '100%' : strip ? padX + boardColW : sideW + 12 + boardColW - 12 }}>
-        <Player S={S} idx={shownHand} earlyId={early?.id} dispatch={pdispatch} onInspect={setInspect} colW={Math.floor(((tall ? w - 40 : strip ? padX + boardColW + 12 : sideW + 12 + boardColW) - 36 - (kinds(S).length) * 12) / (kinds(S).length + 1))} viewer={seat} buying={buying} zoomed wide />
-        {forcedHand && prompt && (
+      <div className="flex h-full flex-col" style={{ width: tall ? '100%' : stealing && stealBox ? stealBox.width - 32 : strip ? padX + boardColW : sideW + 12 + boardColW - 12 }}>
+        <Player S={S} idx={shownHand} earlyId={early?.id} dispatch={pdispatch} onInspect={setInspect} colW={Math.floor((handWidth - 36 - (kinds(S).length) * 12) / (kinds(S).length + 1))} viewer={seat} buying={buying} zoomed wide />
+        {/* On a phone the hint stays in its usual place under the board. */}
+        {forcedHand && prompt && !tall && (
           <div className="hintbox mt-3 flex min-h-[90px] shrink-0 items-center px-8 py-5 font-bold leading-snug text-white" style={{ fontSize: cell * 0.155 }}>{prompt}</div>
         )}
       </div>
     </div>
   );
   const playersColumn = (
-    <div className={cn('relative min-h-0', tall ? (stacked ? 'order-2 flex flex-col gap-3' : 'order-2 grid grid-cols-2 gap-3') : strip ? 'grid grid-cols-2 gap-3' : 'flex flex-col gap-3')} style={strip ? { gridColumn: '1 / -1', gridRow: 2, height: stripH } : undefined} onPointerLeave={(e) => { if (e.pointerType !== 'mouse') return; closedHand.current = null; setHovered(null); }}>
+    <div ref={colRef} className={cn('relative min-h-0', tall ? (stacked ? 'order-2 flex flex-col gap-3' : 'order-2 grid grid-cols-2 gap-3') : strip ? 'grid grid-cols-2 gap-3' : 'flex flex-col gap-3')} style={strip ? { gridColumn: '1 / -1', gridRow: 2, height: stripH } : undefined} onPointerLeave={(e) => { if (e.pointerType !== 'mouse') return; closedHand.current = null; setHovered(null); }}>
       {order.map((i) => (tall && i === shownHand ? openHand : (
         <div key={i} data-hand className="flex min-h-0 flex-1 flex-col" style={stacked ? { minHeight: 150, flex: 'none' } : undefined} onClick={(e) => { if (!e.target.closest('[data-zone="res"]')) { closedHand.current = null; setHovered(i); } }} onPointerOver={(e) => { if (e.pointerType !== 'mouse' || closedHand.current === i) return; closedHand.current = null; setHovered(e.target.closest('[data-zone="res"]') ? null : i); }}>
           <Player S={S} idx={i} earlyId={early?.id} dispatch={pdispatch} onInspect={setInspect} colW={colW} viewer={seat} buying={buying} summary horizontal={strip || stacked} compact={stacked} />
@@ -509,6 +530,19 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
       {!tall && openHand}
     </div>
   );
+
+  // Full screen, offered only where the browser allows it (not on iPhones). Inside the website's frame it covers the screen too.
+  const canFull = typeof document !== 'undefined' && !!document.fullscreenEnabled;
+  const [isFull, setIsFull] = useState(() => typeof document !== 'undefined' && !!document.fullscreenElement);
+  useEffect(() => {
+    const onChange = () => setIsFull(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
+  const toggleFull = () => {
+    const p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+    p?.catch?.(() => { /* the browser refused; nothing changes */ });
+  };
 
   // The game over message can be closed to look over the finished game, and opened again from the top bar.
   const [overOpen, setOverOpen] = useState(true);
@@ -677,12 +711,13 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
             <div data-keep className={cn('z-30 flex items-center gap-1.5', tall ? 'justify-end' : 'absolute right-3 top-3')} > 
               {secondsLeft != null && <span title="Time left for this turn" className={cn('rounded-md px-2.5 py-1 text-sm font-bold tabular-nums text-white', secondsLeft <= 5 ? 'bg-red-600' : 'bg-black/30')}>⏱ {secondsLeft}s</span>}
               {S.over && !overOpen && <Button variant="ghost" className="h-10 px-3 text-sm text-white hover:bg-white/10 hover:text-white" onClick={() => setOverOpen(true)}>Game over</Button>}
+              {canFull && <Button variant="ghost" className="h-10 gap-2 px-3 text-sm text-white hover:bg-white/10 hover:text-white" title={isFull ? 'Leave full screen' : 'Full screen'} aria-label={isFull ? 'Leave full screen' : 'Full screen'} onClick={toggleFull}>{isFull ? <Minimize2 className="size-5" /> : <Maximize2 className="size-5" />}</Button>}
               <Button variant="ghost" className="h-10 gap-2 px-3 text-sm text-white hover:bg-white/10 hover:text-white" onClick={() => setShowSettings(true)}><Pic name="settings" size={22} /> Settings</Button>
             </div>
             <div className={cn('grid gap-3', !tall && 'min-h-0 flex-1')} style={{ gridTemplateColumns: tall ? 'minmax(0,1fr)' : strip ? `${padX}px ${boardColW}px ${cardsW}px ${padX}px` : `${sideW}px minmax(0,1fr) ${cardsW}px`, gridTemplateRows: strip ? `minmax(0,1fr) ${stripH}px` : undefined }}>
               {playersColumn}
               {/* Middle: the board, with the selected card underneath */}
-              <div className={cn('flex min-h-0 flex-col items-center gap-3', tall && 'order-1')} style={place(2)}>
+              <div ref={boardColRef} className={cn('flex min-h-0 flex-col items-center gap-3', tall && 'order-1')} style={place(2)}>
                 <div className={cn('board-wrap', slots)}>
                   <div className="board">
                     {S.board.map((c, i) => {
@@ -783,6 +818,7 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
         <GameSettings
           title="Settings"
           inGame
+          local={session.mode === 'device'}
           locked={online}
           current={{ exp: !!session.exp, randomCards: !!session.randomCards, randomRoyals: !!session.randomRoyals }}
           onRestart={(o) => { setShowSettings(false); onRestart(o); }}

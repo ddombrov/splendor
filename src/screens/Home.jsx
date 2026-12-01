@@ -7,7 +7,7 @@ import Rules from '@/components/Rules.jsx';
 import { api, rememberName, savedName, savedName2 } from '../net/api.js';
 import { Pic } from '@/components/Art.jsx';
 import { Field, GemRow, NameChoice, NameField, Segmented } from './parts.jsx';
-import { loadSave } from '../lib/saves.js';
+import { resumableSave } from '../lib/saves.js';
 import GameSettings from '@/components/GameSettings.jsx';
 import { cardsPref, expPref, speedPref, speedSecondsPref, useLook } from '../lib/look.js';
 
@@ -150,7 +150,7 @@ export default function Home({ onStart, onJoined, onQuick, onResume }) {
   // goes straight to finding an opponent. The other modes open their setup dialog first.
   const pick = (key) => {
     if (key === 'quick' && rejoin?.kind !== 'quick') onQuick();
-    else if (key === 'device' && !loadSave('device')) start({ mode: 'device', exp, source: 'random', name: savedName(), name2: savedName2() });
+    else if (key === 'device' && !resumableSave('device')) start({ mode: 'device', exp, source: 'random', name: savedName(), name2: savedName2() });
     else setOpen(key);
   };
   // An online game left by accident (a crash, a closed tab) can be joined again from here while it lasts.
@@ -181,7 +181,7 @@ export default function Home({ onStart, onJoined, onQuick, onResume }) {
         </div>
       </div>
 
-      {open && <GameDialog mode={open} exp={exp} resumable={(open === 'device' || open === 'ai') && !!loadSave(open)} rejoin={rejoin?.kind === open ? rejoin : null} onClose={() => setOpen(null)} onStart={start} onJoined={onJoined} onResume={onResume} onQuick={onQuick} />}
+      {open && <GameDialog mode={open} exp={exp} resumable={(open === 'device' || open === 'ai') && !!resumableSave(open)} rejoin={rejoin?.kind === open ? rejoin : null} onClose={() => setOpen(null)} onStart={start} onJoined={onJoined} onResume={onResume} onQuick={onQuick} />}
       {showSettings && (
         <GameSettings onClose={() => setShowSettings(false)}>
           <Button variant="outline" className="gap-2" onClick={() => { setShowSettings(false); setShowRules(true); }}><Pic name="rules" size={20} /> Rules</Button>

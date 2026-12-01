@@ -635,6 +635,21 @@ describe('saying how a player won', () => {
   });
 });
 
+describe('a winning wild card', () => {
+  it('does not ask for a colour, and copies the one that meets the most win conditions', () => {
+    const state = createGame(false, 3, 0);
+    const p = state.players[0];
+    const card = (color, pts, crowns = 0) => ({ id: `${color}${pts}${crowns}`, kind: 'jewel', level: 2, cost: {}, pts, crowns, ability: null, n: 1, bonus: color, color });
+    p.cards = [card('blue', 7), card('red', 6), card('green', 4)];
+    state.pyr[1][0] = { id: 'wild-win', kind: 'jewel', level: 2, cost: {}, pts: 3, crowns: 0, ability: null, n: 1, bonus: 'wild', color: null };
+    const after = play(state, { type: 'card', src: 'pyr', l: 1, i: 0 }, { type: 'buy' });
+    expect(after.pending).toBeNull();
+    expect(after.over).toBe(p.name);
+    expect(after.players[0].cards.at(-1).color).toBe('blue');
+    expect(winReason(after.players[0])).toBe('20 prestige points and 10 points from blue cards');
+  });
+});
+
 describe('winning ends the game at once', () => {
   it('does not offer a steal or anything else after the winning card', () => {
     const state = createGame(false, 8, 0);
