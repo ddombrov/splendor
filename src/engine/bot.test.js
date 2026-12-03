@@ -21,6 +21,7 @@ describe('the computer player', () => {
     ['easy', false, 10], ['easy', true, 10],
     ['medium', false, 4], ['medium', true, 4],
     ['hard', false, 1], ['hard', true, 1],
+    ['expert', false, 1],
   ])('finishes whole games against itself (%s, expansion: %s)', (difficulty, exp, games) => {
     for (let seed = 1; seed <= games; seed++) {
       expect(botGame(exp, seed, difficulty).over, `seed ${seed} did not finish`).toBeTruthy();

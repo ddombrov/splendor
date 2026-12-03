@@ -13,7 +13,13 @@ import { shuffle } from './rng.js';
  *          (two moves ahead).
  * `memory` is kept by the caller for one game, so the hard player keeps the goal it chose.
  */
-const LEVELS = { supereasy: { depth: -1 }, easy: { depth: 0 }, medium: { depth: 1, selfish: true }, hard: { depth: 2, goal: true } };
+// expert (extra hard) builds on hard: it reads the opponent's likely goal the same way it picks its own, weighs the
+// opponent's position a little more (so blocking, such as snapping up the crowns they need, counts), and looks
+// three moves ahead: its move, the opponent's strongest replies, and its own best answer to each.
+const LEVELS = {
+  supereasy: { depth: -1 }, easy: { depth: 0 }, medium: { depth: 1, selfish: true }, hard: { depth: 2, goal: true },
+  expert: { depth: 3, goal: true, readOpponent: true, wary: 1.1 },
+};
 const WIN = 100000;
 const r = (n) => Math.floor(Math.random() * n);
 const choose = (list) => list[r(list.length)];
@@ -147,9 +153,9 @@ function standing(S, idx, goal) {
   return v + (near[0] || 0) + (near[1] || 0) * 0.5;
 }
 
-function evaluate(S, me, goals, selfish = false) {
+function evaluate(S, me, goals, selfish = false, wary = 1) {
   if (S.over) return S.over === S.players[me].name ? WIN : -WIN;
-  return standing(S, me, goals(me)) - (selfish ? 0 : standing(S, 1 - me, goals(1 - me))) + (S.cur === me ? 8 : 0);
+  return standing(S, me, goals(me)) - (selfish ? 0 : wary * standing(S, 1 - me, goals(1 - me))) + (S.cur === me ? 8 : 0);
 }
 
 /** How badly a player wants each kind of token, from the cards they are closest to buying. */
@@ -265,19 +271,20 @@ function hideUnknowns(S) {
   return T;
 }
 
-function searchMove(S, depth, goals, selfish) {
+function searchMove(S, depth, goals, selfish, wary = 1, width = 8) {
   const me = S.cur;
   const root = hideUnknowns(S);
   const scored = [];
   for (const acts of candidates(root, false)) {
     const T = play(root, acts, goals);
-    if (T) scored.push({ acts, T, v: evaluate(T, me, goals, selfish) + Math.random() * 0.01 });
+    if (T) scored.push({ acts, T, v: evaluate(T, me, goals, selfish, wary) + Math.random() * 0.01 });
   }
   if (!scored.length) return null;
   scored.sort((a, b) => b.v - a.v);
   if (depth < 2) return scored[0].acts;
+  if (depth >= 3) return deepMove(scored, me, goals, wary);
   // The most promising moves are judged again after the opponent's best reply, as the opponent sees it.
-  const top = scored.slice(0, 8);
+  const top = scored.slice(0, width);
   for (const m of top) {
     if (m.T.over || m.T.cur === me || m.T.pending) continue;
     let best = null;
@@ -287,7 +294,30 @@ function searchMove(S, depth, goals, selfish) {
       const theirs = evaluate(U, 1 - me, goals);
       if (!best || theirs > best.theirs) best = { theirs, U };
     }
-    if (best) m.v = evaluate(best.U, me, goals);
+    if (best) m.v = evaluate(best.U, me, goals, false, wary);
+  }
+  return top.sort((a, b) => b.v - a.v)[0].acts;
+}
+
+/**
+ * Three moves ahead, for the extra hard player: each of its best moves is answered by the opponent's strongest
+ * replies (as the opponent sees them), and each of those by this player's best answer. The move whose worst case is
+ * best is played, so it plans around what the opponent is likely to do next.
+ */
+function deepMove(scored, me, goals, wary) {
+  const best = (T, who, n) => candidates(T, false)
+    .map((acts) => play(T, acts, goals)).filter(Boolean)
+    .map((U) => ({ U, v: evaluate(U, who, goals, false, who === me ? wary : 1) }))
+    .sort((a, b) => b.v - a.v).slice(0, n);
+  const top = scored.slice(0, 6);
+  for (const m of top) {
+    if (m.T.over || m.T.cur === me || m.T.pending) continue;
+    let worst = Infinity;
+    for (const r of best(m.T, 1 - me, 5)) {
+      const after = r.U.over || r.U.cur !== me || r.U.pending ? evaluate(r.U, me, goals, false, wary) : (best(r.U, me, 1)[0]?.v ?? evaluate(r.U, me, goals, false, wary));
+      worst = Math.min(worst, after);
+    }
+    if (worst < Infinity) m.v = worst;
   }
   return top.sort((a, b) => b.v - a.v)[0].acts;
 }
@@ -355,10 +385,11 @@ export function playOutTurn(S) {
 export function botActions(S, { difficulty = 'medium', memory = {} } = {}) {
   if (S.over) return [];
   if (S.awaitingFirst) return [{ type: 'chooseFirst', player: r(2) }];
-  const { depth, goal: fixed, selfish } = LEVELS[difficulty] ?? LEVELS.medium;
+  const { depth, goal: fixed, selfish, readOpponent, wary, width } = LEVELS[difficulty] ?? LEVELS.medium;
   const me = S.cur;
   if (fixed && !memory.goal) memory.goal = chooseGoal(S, me);
-  const goals = (idx) => (idx === me && fixed ? memory.goal : leadingGoal(S.players[idx]));
+  const theirGoal = readOpponent ? chooseGoal(S, 1 - me) : null;
+  const goals = (idx) => (idx === me && fixed ? memory.goal : idx !== me && theirGoal ? theirGoal : leadingGoal(S.players[idx]));
   if (S.pending) {
     const a = answer(S, goals(me), depth <= 0);
     return a ? [a] : [];
@@ -369,7 +400,7 @@ export function botActions(S, { difficulty = 'medium', memory = {} } = {}) {
   const longest = Math.max(0, ...tokenLines(S).map((l) => l.length));
   if (canReplenish(S) && !buyMoves(S).length && (longest === 0 || (depth > 0 && longest < 2))) return [{ type: 'repl' }];
 
-  const acts = depth < 0 ? randomMove(S) : depth === 0 ? easyMove(S) : searchMove(S, depth, goals, selfish);
+  const acts = depth < 0 ? randomMove(S) : depth === 0 ? easyMove(S) : searchMove(S, depth, goals, selfish, wary, width);
   if (acts) return acts;
   return canReplenish(S) ? [{ type: 'repl' }] : [];
 }

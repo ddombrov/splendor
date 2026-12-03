@@ -18,7 +18,7 @@ const MODES = [
   { key: 'quick', pic: 'online', title: 'Online play' },
 ];
 
-const DIFFICULTIES = [{ value: 'supereasy', label: 'Super easy' }, { value: 'easy', label: 'Easy' }, { value: 'medium', label: 'Medium' }, { value: 'hard', label: 'Hard' }];
+const DIFFICULTIES = [{ value: 'supereasy', label: 'Super easy' }, { value: 'easy', label: 'Easy' }, { value: 'medium', label: 'Medium' }, { value: 'hard', label: 'Hard' }, { value: 'expert', label: 'Extra hard' }];
 
 /** The choices every new game has. */
 function CodeEntry({ onJoined }) {

@@ -11,6 +11,7 @@ import { Segmented } from '../screens/parts.jsx';
 const SPEEDS = [15, 30, 60, 90, 120].map((s) => ({ value: String(s), label: `${s}s` }));
 import { rememberName, rememberName2, savedName, savedName2 } from '../net/api.js';
 import { NameField } from '../screens/parts.jsx';
+import { historyStats, loadHistory } from '../lib/history.js';
 
 /** One player's saved name: "Playing as X" with a Change link, or a text box while it is being changed. */
 function NameRow({ label, value, onSave, taken }) {
@@ -44,9 +45,58 @@ function NameRow({ label, value, onSave, taken }) {
 function PlayerNames() {
   const [names, setNames] = useState(() => [savedName(), savedName2()]);
   return (
-    <div className="space-y-3 border-b pb-4">
+    <div className="space-y-3">
       <NameRow label="Player 1" value={names[0]} taken={names[1]} onSave={(n) => { rememberName(n); setNames([n, names[1]]); }} />
       <NameRow label="Player 2" value={names[1]} taken={names[0]} onSave={(n) => { rememberName2(n); setNames([names[0], n]); }} />
+    </div>
+  );
+}
+
+const MODE_LABEL = { ai: 'Against the computer', device: 'Local play', online: 'Online' };
+const pct = (w, g) => (g ? `${Math.round((100 * w) / g)}%` : '–');
+
+/** The profile: names, stats, who has been played, and recent matches. Everything is kept in this browser, as a guest. */
+function Profile() {
+  const list = loadHistory();
+  const stats = historyStats(list);
+  const box = 'rounded-lg border border-white/15 bg-black/20 p-3';
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-muted-foreground">Playing as a guest: your profile is kept on this device.</p>
+      <PlayerNames />
+      <div className="grid grid-cols-4 gap-2 text-center">
+        {[['Games', stats.games], ['Wins', stats.wins], ['Losses', stats.losses], ['Win rate', pct(stats.wins, stats.games)]].map(([label, value]) => (
+          <div key={label} className={box}><div className="text-xl font-extrabold">{value}</div><div className="text-xs text-muted-foreground">{label}</div></div>
+        ))}
+      </div>
+      {Object.keys(stats.byMode).length > 0 && (
+        <div className={box}>
+          {Object.entries(stats.byMode).map(([mode, m]) => (
+            <div key={mode} className="flex justify-between text-sm"><span>{MODE_LABEL[mode] ?? mode}</span><span>{m.wins}–{m.games - m.wins}</span></div>
+          ))}
+        </div>
+      )}
+      {stats.opponents.length > 0 && (
+        <div>
+          <div className="mb-1 text-sm font-semibold">Played against</div>
+          <div className={`${box} max-h-36 space-y-1 overflow-y-auto`}>
+            {stats.opponents.map((o) => <div key={o.name} className="flex justify-between gap-3 text-sm"><span className="truncate">{o.name}</span><span className="shrink-0">{o.wins}–{o.games - o.wins}</span></div>)}
+          </div>
+        </div>
+      )}
+      <div>
+        <div className="mb-1 text-sm font-semibold">Recent matches</div>
+        {list.length ? (
+          <div className={`${box} max-h-48 space-y-2 overflow-y-auto`}>
+            {list.slice(0, 30).map((m) => (
+              <div key={m.id} className="text-sm">
+                <div className="flex justify-between gap-3"><span className="truncate">vs {m.mode === 'ai' ? `Computer (${m.difficulty})` : m.opponent}</span><span className={m.won ? 'shrink-0 font-bold text-emerald-400' : 'shrink-0 font-bold text-rose-400'}>{m.won ? 'Won' : 'Lost'}</span></div>
+                <div className="text-xs text-muted-foreground">{new Date(m.at).toLocaleDateString()} · {MODE_LABEL[m.mode] ?? m.mode}{m.exp ? ' · expansion' : ''}{m.resigned ? ' · resigned' : m.reason ? ` · ${m.reason}` : ''}</div>
+              </div>
+            ))}
+          </div>
+        ) : <p className="text-sm text-muted-foreground">No finished games yet.</p>}
+      </div>
     </div>
   );
 }
@@ -69,6 +119,7 @@ export default function GameSettings({ onClose, inGame = false, local = false, c
   const shown = inGame ? current : stored;
   const classic = look === 'classic';
   const [pending, setPending] = useState(null);
+  const [profile, setProfile] = useState(false);
   const [maaikeMapping, setMaaikeMapping] = useState(false);
 
   const rows = [
@@ -112,9 +163,14 @@ export default function GameSettings({ onClose, inGame = false, local = false, c
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-md" aria-describedby={undefined}>
         <DialogHeader>
-          <DialogTitle>{pending ? 'Start a new game?' : title}</DialogTitle>
+          <DialogTitle>{pending ? 'Start a new game?' : profile ? 'Profile' : title}</DialogTitle>
         </DialogHeader>
-        {pending ? (
+        {profile ? (
+          <>
+            <Profile />
+            <DialogFooter><Button onClick={() => setProfile(false)}>Back</Button></DialogFooter>
+          </>
+        ) : pending ? (
           <DialogFooter>
             <Button variant="outline" onClick={() => setPending(null)}>Keep playing</Button>
             <Button onClick={confirm}>New game</Button>
@@ -122,7 +178,9 @@ export default function GameSettings({ onClose, inGame = false, local = false, c
         ) : (
           <>
             <div className="space-y-4">
-              {!inGame && <PlayerNames />}
+              <Button variant="outline" className="w-full justify-between" onClick={() => setProfile(true)}>
+                <span>Profile</span><span className="truncate text-muted-foreground">{savedName() || 'Guest'}</span>
+              </Button>
               {rows.map((r) => (
                 <label key={r.key} className={`flex items-center justify-between gap-4 ${disabled(r) ? 'opacity-50' : 'cursor-pointer'}`}>
                   <span className="min-w-0">

@@ -97,6 +97,8 @@ export default function Player({ S, idx, earlyId = null, dispatch, onInspect, co
   const canSteal = pd?.type === 'steal' && !active && mine;
   const canReturn = active && mine && !S.main && !pd && roomLeft(p) === 0;
   const wildColors = pd?.type === 'wild' && active && mine ? pd.colors : [];
+  // While tokens must be discarded, the columns holding some glow like a wild card's colours, and a tap returns one.
+  const discardPick = (k) => (canDisc && p.tok[k] > 0 ? () => dispatch({ type: 'disc', c: k }) : null);
   const b = bonuses(p);
   // Pearl and gold come last in every game, so the royal cards always sit under those two columns.
   const all = [...kinds(S).filter((k) => k !== 'pearl'), 'pearl', 'gold'];
@@ -114,7 +116,7 @@ export default function Player({ S, idx, earlyId = null, dispatch, onInspect, co
     </div>
   );
   const reserved = (c, i) => (showReserved ? (
-    <JewelCard key={c.id} card={c} selected={(S.selCard?.src === 'res' && S.selCard.i === i) || earlyId === c.id} afford={buying && idx === S.cur && !!plan(S, p, c)} onClick={() => { onInspect?.(c); dispatch({ type: 'card', src: 'res', i }); }} />
+    <JewelCard key={c.id} card={c} selected={(idx === S.cur && S.selCard?.src === 'res' && S.selCard.i === i) || earlyId === c.id} afford={buying && idx === S.cur && !!plan(S, p, c)} onClick={() => { onInspect?.(c); dispatch({ type: 'card', src: 'res', i }); }} />
   ) : (
     <CardBack key={c.id} level="hidden" />
   ));
@@ -157,13 +159,13 @@ export default function Player({ S, idx, earlyId = null, dispatch, onInspect, co
             const shown = compact ? owned : owned.slice(-MAX_STACK);
             const step = shown.length > 1 ? (compact ? Math.round(cw * 0.52) : Math.min(Math.round(cw * 0.52), Math.floor((cw * 1.8) / (shown.length - 1)))) : 0;
             return (
-              <div key={k} title={`${k}: ${p.tok[k]} tokens${owned.length ? `, ${owned.length} cards` : ''}`} className="flex shrink-0 flex-col items-center gap-0.5" style={{ width: cw }}>
+              <div key={k} title={discardPick(k) ? `Discard a ${k} token` : `${k}: ${p.tok[k]} tokens${owned.length ? `, ${owned.length} cards` : ''}`} className={cn('flex shrink-0 flex-col items-center gap-0.5', discardPick(k) && 'wildpick')} style={{ width: cw, '--pick': PAL[k].glow }} onClick={discardPick(k) ?? undefined}>
                 <TokenArt kind={k} size={Math.round(cw * 0.84)} />
                 <span className="text-base font-extrabold leading-none">{p.tok[k]}</span>
                 {shown.length > 0 && (
                   <div className="compact-cards relative mt-0.5" style={{ '--z': cw / 124, width: cw, height: ch + step * (shown.length - 1) }}>
                     {shown.map((card, i) => (
-                      <div key={card.id} className="absolute left-0 cursor-zoom-in overflow-hidden rounded-[4px]" style={{ top: i * step, width: cw, height: ch, zIndex: i }} onClick={() => onInspect?.(card)}>
+                      <div key={card.id} className="absolute left-0 cursor-zoom-in overflow-hidden rounded-[4px]" style={{ top: i * step, width: cw, height: ch, zIndex: i }} onClick={() => !discardPick(k) && onInspect?.(card)}>
                         {ownedCard(card)}
                       </div>
                     ))}
@@ -175,7 +177,7 @@ export default function Player({ S, idx, earlyId = null, dispatch, onInspect, co
             );
           })}
         </div>
-        <div className="compact-cards mt-auto flex shrink-0 gap-1 pt-1" style={{ '--z': cw / 124 }}>{bottom}</div>
+        <div className="compact-cards mt-auto flex shrink-0 gap-1 pt-3" style={{ '--z': cw / 124 }}>{bottom}</div>
         </div>
         </div>
       </Card>
@@ -197,13 +199,13 @@ export default function Player({ S, idx, earlyId = null, dispatch, onInspect, co
             const shown = owned.slice(-MAX_STACK);
             const step = shown.length > 1 ? Math.min(cw, Math.floor((expanded ? 100 : 70) / (shown.length - 1))) : 0;
             return (
-              <div key={k} title={`${k}: ${p.tok[k]} tokens${owned.length ? `, ${owned.length} cards` : ''}`} className="flex items-center gap-2" style={{ height: ch }}>
+              <div key={k} title={discardPick(k) ? `Discard a ${k} token` : `${k}: ${p.tok[k]} tokens${owned.length ? `, ${owned.length} cards` : ''}`} className={cn('flex items-center gap-2', discardPick(k) && 'wildpick')} style={{ height: ch, '--pick': PAL[k].glow }} onClick={discardPick(k) ?? undefined}>
                 <TokenArt kind={k} size={expanded ? 36 : 26} />
                 <span className="w-6 text-lg font-extrabold leading-none">{p.tok[k]}</span>
                 {shown.length > 0 && (
                   <div className="compact-cards relative shrink-0" style={{ '--z': z, width: cw + step * (shown.length - 1), height: ch }}>
                     {shown.map((card, i) => (
-                      <div key={card.id} className="absolute top-0 cursor-zoom-in overflow-hidden rounded-[4px]" style={{ left: i * step, width: cw, height: ch, zIndex: i }} onClick={() => onInspect?.(card)}>
+                      <div key={card.id} className="absolute top-0 cursor-zoom-in overflow-hidden rounded-[4px]" style={{ left: i * step, width: cw, height: ch, zIndex: i }} onClick={() => !discardPick(k) && onInspect?.(card)}>
                         {ownedCard(card)}
                       </div>
                     ))}
@@ -245,8 +247,8 @@ export default function Player({ S, idx, earlyId = null, dispatch, onInspect, co
       <div className={wide ? cn('flex items-start gap-6', zoomed && 'flex-wrap') : 'contents'}>
       <div data-dest-tokens={idx} data-dest-cards={idx} className="mt-3 flex items-start gap-3" title="Tokens, with the cards of each colour under them">
         {all.map((k) => {
-          const click = canReturn ? () => dispatch({ type: 'giveBack', c: k }) : canDisc ? () => dispatch({ type: 'disc', c: k }) : null;
-          const pick = wildColors.includes(k) ? () => dispatch({ type: 'wild', c: k }) : canSteal && k !== 'gold' && p.tok[k] > 0 ? () => dispatch({ type: 'steal', c: k }) : null;
+          const click = canReturn ? () => dispatch({ type: 'giveBack', c: k }) : null;
+          const pick = wildColors.includes(k) ? () => dispatch({ type: 'wild', c: k }) : canSteal && k !== 'gold' && p.tok[k] > 0 ? () => dispatch({ type: 'steal', c: k }) : discardPick(k);
           const owned = ownedOf(k);
           const z = colW / 124;
           const full = Math.round(colW * 1.525);
@@ -254,7 +256,7 @@ export default function Player({ S, idx, earlyId = null, dispatch, onInspect, co
           tallest.current = Math.max(tallest.current, strip * (owned.length - 1));
           const tok = zoomed ? Math.min(colW - 6, 80) : 32;
           return (
-            <div key={k} className={cn('flex shrink-0 flex-col items-center gap-2', pick && 'wildpick')} style={{ width: colW, '--pick': PAL[k].glow }} onClick={pick ?? undefined} title={pick ? (canSteal ? `Steal a ${k} token` : `Copy ${k}`) : undefined}>
+            <div key={k} className={cn('flex shrink-0 flex-col items-center gap-2', pick && 'wildpick')} style={{ width: colW, '--pick': PAL[k].glow }} onClick={pick ?? undefined} title={pick ? (canDisc ? `Discard a ${k} token` : canSteal ? `Steal a ${k} token` : `Copy ${k}`) : undefined}>
               {zoomed && (
                 // On narrow screens the token and its count shrink with the column so they stay inside it.
                 <div className="flex items-center gap-1" title={`${k}: ${p.tok[k]} tokens`}>

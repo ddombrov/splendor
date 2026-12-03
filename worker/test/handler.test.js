@@ -169,6 +169,12 @@ describe.skipIf(!sqliteAvailable)('the game server', () => {
       expect(played.S.log[0]).toMatch(/ran out of time/);
     });
 
+    it('notes who played each online game', async () => {
+      const { code } = await startGame();
+      const rows = env.DB.sqlite.prepare('SELECT seat, name FROM players WHERE code = ? ORDER BY seat').all(code);
+      expect(rows.map((r) => [r.seat, r.name])).toEqual([[0, null], [1, 'Guest']]);
+    });
+
     it('refuses an action that changes nothing', async () => {
       const { host, act } = await startGame();
       const a = await act(host, { type: 'chooseFirst', player: 0 }, 0);

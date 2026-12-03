@@ -69,6 +69,13 @@ async function createRoom(db, { exp, source, paired, names = [], options = {} })
   throw new Error('no free game code');
 }
 
+/** Notes who sits in a seat of an online game, and roughly where from, once per seat. */
+async function recordPlayer(db, request, code, seat, name) {
+  const cf = request.cf ?? {};
+  await db.prepare('INSERT OR IGNORE INTO players (code, seat, name, city, region, country, at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .bind(code, seat, name || null, cf.city ?? null, cf.region ?? null, cf.country ?? null, Date.now()).run();
+}
+
 async function readJson(request) {
   try { return await request.json(); } catch { return {}; }
 }
@@ -86,6 +93,7 @@ export async function handle(request, env) {
       const body = await readJson(request);
       const source = body.source === 'official' ? 'official' : 'random';
       const { code, tokens } = await createRoom(db, { exp: !!body.exp, source, paired: false, names: [cleanName(body.name)], options: { randomCards: !!body.randomCards, randomRoyals: !!body.randomRoyals, turnSeconds: body.turnSeconds } });
+      await recordPlayer(db, request, code, 0, cleanName(body.name));
       return json({ code, seat: 0, token: tokens[0] });
     }
 
@@ -108,6 +116,7 @@ export async function handle(request, env) {
       if (res.meta.changes !== 1) return fail(409, 'full', 'That game is already full.');
       S.players[1].name = name;
       await db.prepare('UPDATE rooms SET state = ? WHERE code = ?').bind(JSON.stringify(S), code).run();
+      await recordPlayer(db, request, code, 1, name);
       return json({ code, seat: 1, token });
     }
 
@@ -224,6 +233,10 @@ export async function handle(request, env) {
         return json({ waiting: true });
       }
       await db.prepare('DELETE FROM queue WHERE ticket = ?').bind(ticket).run();
+      // Each quick match player is noted when they learn their game, from their own connection.
+      const room = await getRoom(db, row.code);
+      const named = room ? JSON.parse(room.state).players[row.seat]?.name : null;
+      await recordPlayer(db, request, row.code, row.seat, named);
       return json({ code: row.code, seat: row.seat, token: row.token });
     }
     if (method === 'DELETE' && ticket) {

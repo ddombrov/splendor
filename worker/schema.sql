@@ -34,4 +34,17 @@ CREATE TABLE IF NOT EXISTS queue (
   exp INTEGER NOT NULL DEFAULT 0 -- 1 when this player wants the Counterfeiters expansion; only equal tickets are paired
 );
 CREATE INDEX IF NOT EXISTS queue_waiting ON queue (code, at);
+
+-- Who played each online game: the name and the rough place Cloudflare gives for the player's connection.
+-- Kept after the weekly cleanup removes the game itself, so it also counts games over time.
+CREATE TABLE IF NOT EXISTS players (
+  code TEXT NOT NULL,
+  seat INTEGER NOT NULL,
+  name TEXT,
+  city TEXT,
+  region TEXT,
+  country TEXT,
+  at INTEGER NOT NULL,
+  PRIMARY KEY (code, seat)
+);
 CREATE INDEX IF NOT EXISTS rooms_last_move ON rooms (last_move);

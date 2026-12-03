@@ -22,6 +22,7 @@ import { applyView, bottomPref, classicCardFile, localBottomPref, isInfiniteName
 import { TokenArt, Scroll, Mini, CompleteIcon, Pic } from './components/Art.jsx';
 import { computeLayout } from './layout.js';
 import { clearSave, loadSave, writeSave } from './lib/saves.js';
+import { recordMatch } from './lib/history.js';
 import { Flights, diffFlights, takeSnapshot } from './motion.jsx';
 import CoinFlip from './components/CoinFlip.jsx';
 
@@ -523,7 +524,7 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
   const playersColumn = (
     <div ref={colRef} className={cn('relative min-h-0', tall ? (stacked ? 'order-2 flex flex-col gap-3' : 'order-2 grid grid-cols-2 gap-3') : strip ? 'grid grid-cols-2 gap-3' : 'flex flex-col gap-3')} style={strip ? { gridColumn: '1 / -1', gridRow: 2, height: stripH } : undefined} onPointerLeave={(e) => { if (e.pointerType !== 'mouse') return; closedHand.current = null; setHovered(null); }}>
       {order.map((i) => (tall && i === shownHand ? openHand : (
-        <div key={i} data-hand className="flex min-h-0 flex-1 flex-col" style={stacked ? { minHeight: 150, flex: 'none' } : undefined} onClick={(e) => { if (!e.target.closest('[data-zone="res"]')) { closedHand.current = null; setHovered(i); } }} onPointerOver={(e) => { if (e.pointerType !== 'mouse' || closedHand.current === i) return; closedHand.current = null; setHovered(e.target.closest('[data-zone="res"]') ? null : i); }}>
+        <div key={i} data-hand className="flex min-h-0 flex-1 flex-col" style={stacked ? { minHeight: 150, flex: 'none' } : undefined} onClick={(e) => { if (!e.target.closest('[data-zone="res"], .wildpick')) { closedHand.current = null; setHovered(i); } }} onPointerOver={(e) => { if (e.pointerType !== 'mouse' || closedHand.current === i) return; closedHand.current = null; setHovered(e.target.closest('[data-zone="res"]') ? null : i); }}>
           <Player S={S} idx={i} earlyId={early?.id} dispatch={pdispatch} onInspect={setInspect} colW={colW} viewer={seat} buying={buying} summary horizontal={strip || stacked} compact={stacked} />
         </div>
       )))}
@@ -543,6 +544,9 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
     const p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' });
     p?.catch?.(() => { /* the browser refused; nothing changes */ });
   };
+
+  // A finished game goes into this browser's match history (once, however often it is looked at afterwards).
+  useEffect(() => { if (S.over) recordMatch(S, session, seat); }, [S.over]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The game over message can be closed to look over the finished game, and opened again from the top bar.
   const [overOpen, setOverOpen] = useState(true);
