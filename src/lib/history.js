@@ -11,6 +11,24 @@ export function loadHistory() {
   try { const v = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(v) ? v : []; } catch { return []; }
 }
 
+export function saveHistory(list) {
+  try { localStorage.setItem(KEY, JSON.stringify(list.slice(0, MAX))); } catch { /* storage is full or blocked */ }
+}
+
+/**
+ * Joins two profiles ({ names: [player 1, player 2], history }): every match once, newest first, and the names of
+ * `first` where it has them. Used to move a guest's profile into an account and to keep devices in step.
+ */
+export function mergeProfiles(first = {}, second = {}) {
+  const names = [0, 1].map((i) => first.names?.[i] || second.names?.[i] || '');
+  const seen = new Set();
+  const history = [...(first.history ?? []), ...(second.history ?? [])]
+    .filter((m) => m && typeof m.id === 'string' && !seen.has(m.id) && seen.add(m.id))
+    .sort((a, b) => (b.at ?? 0) - (a.at ?? 0))
+    .slice(0, MAX);
+  return { names, history };
+}
+
 /** The finished game, told apart from every other by its mode, online code and final cards. */
 const gameId = (S, session) => `${session.mode}:${session.code ?? ''}:${S.players.map((p) => p.cards.map((c) => c.id).join('.')).join('|')}`;
 
@@ -35,7 +53,7 @@ export function recordMatch(S, session, seat) {
     resigned: S.resigned != null,
     reason: S.resigned == null && winner ? winReason(winner) : null,
   });
-  try { localStorage.setItem(KEY, JSON.stringify(list.slice(0, MAX))); } catch { /* storage is full or blocked */ }
+  saveHistory(list);
 }
 
 /** Totals for the profile: games, wins and losses overall and by mode, and the record against each opponent. */

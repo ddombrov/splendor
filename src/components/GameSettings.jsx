@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import CardMapping from './CardMapping.jsx';
 import { Info } from 'lucide-react';
@@ -12,6 +12,7 @@ const SPEEDS = [15, 30, 60, 90, 120].map((s) => ({ value: String(s), label: `${s
 import { rememberName, rememberName2, savedName, savedName2 } from '../net/api.js';
 import { NameField } from '../screens/parts.jsx';
 import { historyStats, loadHistory } from '../lib/history.js';
+import { GOOGLE_CLIENT_ID, signIn, signOut, syncProfile, useAccount } from '../lib/account.js';
 
 /** One player's saved name: "Playing as X" with a Change link, or a text box while it is being changed. */
 function NameRow({ label, value, onSave, taken }) {
@@ -46,8 +47,8 @@ function PlayerNames() {
   const [names, setNames] = useState(() => [savedName(), savedName2()]);
   return (
     <div className="space-y-3">
-      <NameRow label="Player 1" value={names[0]} taken={names[1]} onSave={(n) => { rememberName(n); setNames([n, names[1]]); }} />
-      <NameRow label="Player 2" value={names[1]} taken={names[0]} onSave={(n) => { rememberName2(n); setNames([names[0], n]); }} />
+      <NameRow label="Player 1" value={names[0]} taken={names[1]} onSave={(n) => { rememberName(n); setNames([n, names[1]]); syncProfile(); }} />
+      <NameRow label="Player 2" value={names[1]} taken={names[0]} onSave={(n) => { rememberName2(n); setNames([names[0], n]); syncProfile(); }} />
     </div>
   );
 }
@@ -55,14 +56,52 @@ function PlayerNames() {
 const MODE_LABEL = { ai: 'Against the computer', device: 'Local play', online: 'Online' };
 const pct = (w, g) => (g ? `${Math.round((100 * w) / g)}%` : '–');
 
-/** The profile: names, stats, who has been played, and recent matches. Everything is kept in this browser, as a guest. */
+/** Google's own Sign in with Google button, loaded from Google when the profile is opened. */
+function GoogleSignIn() {
+  const ref = useRef(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let live = true;
+    const show = () => {
+      const id = window.google?.accounts?.id;
+      if (!live || !ref.current || !id) return;
+      id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: (r) => signIn(r.credential).catch((e) => setError(e.message)), use_fedcm_for_button: true });
+      id.renderButton(ref.current, { theme: 'filled_black', size: 'large', text: 'signin_with', shape: 'pill' });
+    };
+    if (window.google?.accounts?.id) show();
+    else {
+      let script = document.querySelector('script[data-gsi]');
+      if (!script) {
+        script = Object.assign(document.createElement('script'), { src: 'https://accounts.google.com/gsi/client', async: true });
+        script.dataset.gsi = '1';
+        document.head.appendChild(script);
+      }
+      script.addEventListener('load', show);
+    }
+    return () => { live = false; };
+  }, []);
+  return <div className="space-y-1"><div ref={ref} />{error && <p className="text-sm text-amber-400">{error}</p>}</div>;
+}
+
+/** The profile: the account, names, stats, who has been played, and recent matches. */
 function Profile() {
+  const account = useAccount();
   const list = loadHistory();
   const stats = historyStats(list);
   const box = 'rounded-lg border border-white/15 bg-black/20 p-3';
   return (
     <div className="space-y-4">
-      <p className="text-sm text-muted-foreground">Playing as a guest: your profile is kept on this device.</p>
+      {account ? (
+        <div className="flex items-center justify-between gap-3">
+          <p className="min-w-0 text-sm">Signed in as <b>{account.name || account.email}</b>{account.name && account.email ? <span className="block truncate text-muted-foreground">{account.email}</span> : null}</p>
+          <Button size="sm" variant="outline" onClick={signOut}>Sign out</Button>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <p className="text-sm text-muted-foreground">Playing as a guest: your profile is kept on this device. Sign in to keep it on every device; what is here now moves into your account.</p>
+          <GoogleSignIn />
+        </div>
+      )}
       <PlayerNames />
       <div className="grid grid-cols-4 gap-2 text-center">
         {[['Games', stats.games], ['Wins', stats.wins], ['Losses', stats.losses], ['Win rate', pct(stats.wins, stats.games)]].map(([label, value]) => (
@@ -120,6 +159,7 @@ export default function GameSettings({ onClose, inGame = false, local = false, c
   const classic = look === 'classic';
   const [pending, setPending] = useState(null);
   const [profile, setProfile] = useState(false);
+  const account = useAccount();
   const [maaikeMapping, setMaaikeMapping] = useState(false);
 
   const rows = [
@@ -179,7 +219,7 @@ export default function GameSettings({ onClose, inGame = false, local = false, c
           <>
             <div className="space-y-4">
               <Button variant="outline" className="w-full justify-between" onClick={() => setProfile(true)}>
-                <span>Profile</span><span className="truncate text-muted-foreground">{savedName() || 'Guest'}</span>
+                <span>Profile</span><span className="truncate text-muted-foreground">{account?.name || savedName() || 'Guest'}</span>
               </Button>
               {rows.map((r) => (
                 <label key={r.key} className={`flex items-center justify-between gap-4 ${disabled(r) ? 'opacity-50' : 'cursor-pointer'}`}>

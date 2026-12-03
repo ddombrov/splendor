@@ -1,10 +1,11 @@
-import { Component, useCallback, useState } from 'react';
+import { Component, useCallback, useEffect, useState } from 'react';
 import Game from './Game.jsx';
 import Home from './screens/Home.jsx';
 import { Lobby, QuickMatch } from './screens/Waiting.jsx';
 import { api } from './net/api.js';
 import { clearSave, loadSave } from './lib/saves.js';
 import { expPref } from './lib/look.js';
+import { syncProfile } from './lib/account.js';
 
 const SAVED = 'sd:view';
 const loadView = () => {
@@ -21,6 +22,8 @@ const loadView = () => {
 /** Which screen is showing: home, waiting for a friend, quick match, or a game. */
 export default function App() {
   const [view, setViewRaw] = useState(loadView);
+  // A signed-in player's profile is brought up to date with their account each time the game opens.
+  useEffect(() => { syncProfile(); }, []);
   const setView = useCallback((v) => {
     setViewRaw(v);
     try { sessionStorage.setItem(SAVED, JSON.stringify(v)); } catch { /* ignore */ }

@@ -1,0 +1,74 @@
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { handle } from '../src/handler.js';
+
+let sqliteAvailable = true;
+let createDb;
+try { ({ createDb } = await import('./d1shim.js')); } catch { sqliteAvailable = false; }
+
+const CLIENT = 'test-client.apps.googleusercontent.com';
+const b64url = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const enc = (obj) => b64url(new TextEncoder().encode(JSON.stringify(obj)));
+
+/** Stands in for Google: a key pair whose public half the server is given, and ID tokens signed with it. */
+let keys;
+let publicJwk;
+beforeAll(async () => {
+  keys = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+  publicJwk = { ...(await crypto.subtle.exportKey('jwk', keys.publicKey)), kid: 'test-key', alg: 'RS256', use: 'sig' };
+});
+const idToken = async (claims, signer = keys.privateKey) => {
+  const head = enc({ alg: 'RS256', kid: 'test-key', typ: 'JWT' });
+  const body = enc({ iss: 'https://accounts.google.com', aud: CLIENT, exp: Math.floor(Date.now() / 1000) + 600, ...claims });
+  const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', signer, new TextEncoder().encode(`${head}.${body}`));
+  return `${head}.${body}.${b64url(sig)}`;
+};
+
+describe.skipIf(!sqliteAvailable)('accounts', () => {
+  let env;
+  const api = async (method, path, body, token) => {
+    const headers = { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }) };
+    const res = await handle(new Request(`http://test${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined }), env);
+    return { status: res.status, body: await res.json() };
+  };
+  beforeEach(() => { env = { DB: createDb(), GOOGLE_CLIENT_ID: CLIENT, GOOGLE_TEST_KEYS: [publicJwk] }; });
+
+  const match = (id, at, won) => ({ id, at, won, mode: 'ai', opponent: 'Computer', you: 'Daniel' });
+
+  it('signs in with a valid Google token and moves the guest profile into the new account', async () => {
+    const guest = { names: ['Daniel', 'Maaike'], history: [match('a', 1, true)] };
+    const res = await api('POST', '/api/auth/google', { credential: await idToken({ sub: 'g1', email: 'd@example.com', name: 'Daniel D' }), profile: guest });
+    expect(res.status).toBe(200);
+    expect(res.body.account).toEqual({ name: 'Daniel D', email: 'd@example.com' });
+    expect(res.body.profile.history.map((m) => m.id)).toEqual(['a']);
+    const me = await api('GET', '/api/me', null, res.body.token);
+    expect(me.body.profile.names).toEqual(['Daniel', 'Maaike']);
+  });
+
+  it('refuses a token that is badly signed, for another app, or expired', async () => {
+    const other = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+    for (const credential of [
+      await idToken({ sub: 'g1' }, other.privateKey),
+      await idToken({ sub: 'g1', aud: 'someone-else' }),
+      await idToken({ sub: 'g1', exp: Math.floor(Date.now() / 1000) - 10 }),
+      'not.a.token',
+    ]) {
+      expect((await api('POST', '/api/auth/google', { credential })).status).toBe(401);
+    }
+  });
+
+  it('keeps every match from each device, and the latest device names, when signing in again and syncing', async () => {
+    const first = await api('POST', '/api/auth/google', { credential: await idToken({ sub: 'g2' }), profile: { names: ['Dan', ''], history: [match('a', 1, true)] } });
+    const second = await api('POST', '/api/auth/google', { credential: await idToken({ sub: 'g2' }), profile: { names: ['Other', 'Maaike'], history: [match('b', 2, false)] } });
+    expect(second.body.profile.history.map((m) => m.id)).toEqual(['b', 'a']);
+    expect(second.body.profile.names).toEqual(['Dan', 'Maaike']); // the account keeps its own names, gaps filled from the device
+    const synced = await api('PUT', '/api/me/profile', { profile: { names: ['Daniel', 'Maaike'], history: [match('c', 3, true)] } }, first.body.token);
+    expect(synced.body.profile.history.map((m) => m.id)).toEqual(['c', 'b', 'a']);
+    expect(synced.body.profile.names[0]).toBe('Daniel');
+  });
+
+  it('signs out, after which the session no longer works', async () => {
+    const { body } = await api('POST', '/api/auth/google', { credential: await idToken({ sub: 'g3' }) });
+    expect((await api('POST', '/api/auth/logout', {}, body.token)).status).toBe(200);
+    expect((await api('GET', '/api/me', null, body.token)).status).toBe(401);
+  });
+});

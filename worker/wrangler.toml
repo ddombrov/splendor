@@ -8,6 +8,10 @@ directory = "../dist"
 not_found_handling = "single-page-application"
 run_worker_first = ["/api/*"]
 
+# The public client ID for Sign in with Google (Google Cloud project splendor-516603). It is not a secret.
+[vars]
+GOOGLE_CLIENT_ID = "38629963094-q90q56pl60vasl1a4d2mnqt7jsrlk860.apps.googleusercontent.com"
+
 # Keep the Worker's logs, including crash reports sent by the game screen, so they can be read in the dashboard.
 [observability]
 enabled = true

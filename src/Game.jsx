@@ -23,6 +23,7 @@ import { TokenArt, Scroll, Mini, CompleteIcon, Pic } from './components/Art.jsx'
 import { computeLayout } from './layout.js';
 import { clearSave, loadSave, writeSave } from './lib/saves.js';
 import { recordMatch } from './lib/history.js';
+import { syncProfile } from './lib/account.js';
 import { Flights, diffFlights, takeSnapshot } from './motion.jsx';
 import CoinFlip from './components/CoinFlip.jsx';
 
@@ -546,7 +547,7 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
   };
 
   // A finished game goes into this browser's match history (once, however often it is looked at afterwards).
-  useEffect(() => { if (S.over) recordMatch(S, session, seat); }, [S.over]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (S.over) { recordMatch(S, session, seat); syncProfile(); } }, [S.over]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The game over message can be closed to look over the finished game, and opened again from the top bar.
   const [overOpen, setOverOpen] = useState(true);

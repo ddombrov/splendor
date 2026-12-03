@@ -48,3 +48,20 @@ CREATE TABLE IF NOT EXISTS players (
   PRIMARY KEY (code, seat)
 );
 CREATE INDEX IF NOT EXISTS rooms_last_move ON rooms (last_move);
+
+-- Accounts made with Sign in with Google: the Google account ID, email and name, and the player's profile
+-- (names and match history, as JSON). Sessions are the tokens a signed-in browser sends.
+CREATE TABLE IF NOT EXISTS accounts (
+  id TEXT PRIMARY KEY,
+  email TEXT,
+  name TEXT,
+  profile TEXT,
+  created INTEGER NOT NULL,
+  updated INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  token TEXT PRIMARY KEY,
+  account TEXT NOT NULL,
+  created INTEGER NOT NULL,
+  seen INTEGER NOT NULL
+);

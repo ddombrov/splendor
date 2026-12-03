@@ -8,6 +8,7 @@
  */
 import { createGame, reduce } from '../../src/engine/engine.js';
 import { playOutTurn } from '../../src/engine/bot.js';
+import { handleAccounts } from './accounts.js';
 
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 const QUEUE_WAIT = 70 * 1000; // a waiting ticket older than this is dropped
@@ -86,6 +87,12 @@ export async function handle(request, env) {
   const parts = url.pathname.split('/').filter(Boolean); // ['api', ...]
   if (parts[0] !== 'api') return fail(404, 'notfound', 'Not found.');
   const method = request.method;
+
+  // ---------- accounts (Sign in with Google) ----------
+  if (parts[1] === 'auth' || parts[1] === 'me') {
+    const res = await handleAccounts(request, env, parts);
+    if (res) return res;
+  }
 
   // ---------- rooms ----------
   if (parts[1] === 'rooms') {
