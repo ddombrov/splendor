@@ -168,9 +168,9 @@ export default function GameSettings({ onClose, inGame = false, local = false, c
     ...(inGame && maaikeGame ? [{ key: 'maaike', title: 'Maaike version' }] : []),
     { key: 'counters', title: 'Card counters' },
     ...(!inGame || !local ? [{ key: 'bottom', title: 'Your hand at the bottom' }] : []),
-    ...(!inGame || local ? [{ key: 'localBottom', title: 'Current player at the bottom (local play)' }] : []),
+    ...(!inGame || local ? [{ key: 'localBottom', title: 'Current player at the bottom' }] : []),
     // Speed mode is chosen before a game starts, like the expansion.
-    ...(inGame ? [] : [{ key: 'speed', title: 'Speed mode', text: 'Each turn has a time limit. When it runs out, the computer plays an easy move for that player.' }]),
+    ...(inGame ? [] : [{ key: 'speed', title: 'Speed mode' }]),
   ];
   const value = (r) => (r.key === 'look' ? classic : r.key === 'maaike' ? look === 'maaike' : r.key === 'counters' ? counters : r.key === 'bottom' ? bottom : r.key === 'localBottom' ? localBottom : r.key === 'speed' ? speed : r.needsModern && noRandom ? false : !!shown[r.key]);
   const noRandom = classic || !!shown.exp; // every card of the expansion and the original look is printed
