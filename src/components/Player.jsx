@@ -177,7 +177,7 @@ export default function Player({ S, idx, earlyId = null, dispatch, onInspect, co
             );
           })}
         </div>
-        <div className="compact-cards mt-auto flex shrink-0 gap-1 pt-3" style={{ '--z': cw / 124 }}>{bottom}</div>
+        <div className="compact-cards mt-auto flex shrink-0 gap-1 pt-5" style={{ '--z': cw / 124 }}>{bottom}</div>
         </div>
         </div>
       </Card>
@@ -294,7 +294,7 @@ export default function Player({ S, idx, earlyId = null, dispatch, onInspect, co
       </div>
 
       {/* Reserved and royal cards are as wide as the token columns, the same size as the cards under them. */}
-      <div className="compact-cards mt-auto pt-4" style={{ '--z': bottomZ }}>
+      <div className="compact-cards mt-auto pt-5" style={{ '--z': bottomZ }}>
         <div className="rowline wrap items-end">
           {Array.from({ length: resCap(p) }, (_, i) => {
             const c = p.res[i];
