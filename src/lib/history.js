@@ -32,18 +32,15 @@ export function mergeProfiles(first = {}, second = {}) {
 /** The finished game, told apart from every other by its mode, online code and final cards. */
 const gameId = (S, session) => `${session.mode}:${session.code ?? ''}:${S.players.map((p) => p.cards.map((c) => c.id).join('.')).join('|')}`;
 
-export function recordMatch(S, session, seat) {
-  if (!S.over) return;
+/** One finished game as the player in `seat` saw it. The game server builds the same entry for online games. */
+export function matchEntry(S, session, seat, at = Date.now()) {
   const me = seat ?? 0;
   const you = S.players[me];
   const them = S.players[1 - me];
-  const id = gameId(S, session);
-  const list = loadHistory();
-  if (list.some((m) => m.id === id)) return;
   const winner = S.players.find((p) => p.name === S.over);
-  list.unshift({
-    id,
-    at: Date.now(),
+  return {
+    id: gameId(S, session),
+    at,
     mode: session.mode,
     difficulty: session.mode === 'ai' ? session.difficulty ?? 'medium' : null,
     exp: !!S.exp,
@@ -52,7 +49,15 @@ export function recordMatch(S, session, seat) {
     won: S.over === you.name,
     resigned: S.resigned != null,
     reason: S.resigned == null && winner ? winReason(winner) : null,
-  });
+  };
+}
+
+export function recordMatch(S, session, seat) {
+  if (!S.over) return;
+  const entry = matchEntry(S, session, seat);
+  const list = loadHistory();
+  if (list.some((m) => m.id === entry.id)) return;
+  list.unshift(entry);
   saveHistory(list);
 }
 

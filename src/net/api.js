@@ -23,8 +23,13 @@ const saveSeat = (code, seat, token, kind = 'online') => {
   try { localStorage.setItem(LAST, JSON.stringify({ code, seat, token, kind })); } catch { /* ignore */ }
 };
 
+// A signed-in player's session goes with every request, so the server can put online results into their account.
+const accountToken = () => { try { return JSON.parse(localStorage.getItem('sd:account'))?.token ?? null; } catch { return null; } };
+
 async function request(method, path, body) {
-  const res = await fetch(`/api${path}`, { method, headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  const token = accountToken();
+  const headers = { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }) };
+  const res = await fetch(`/api${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined });
   const data = await res.json().catch(() => ({}));
   if (!res.ok && !data.ok === false) throw Object.assign(new Error(data.error?.message || 'The server could not be reached.'), { reason: data.error?.reason || 'network' });
   if (data.error) throw Object.assign(new Error(data.error.message), { reason: data.error.reason, names: data.error.names });

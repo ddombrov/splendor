@@ -4,7 +4,7 @@
  * token for the browser. Only the Google account ID, email, name and the player's profile (names and match history)
  * are stored: no password and nothing else from Google.
  */
-import { mergeProfiles } from '../../src/lib/history.js';
+import { matchEntry, mergeProfiles } from '../../src/lib/history.js';
 
 const GOOGLE_KEYS = 'https://www.googleapis.com/oauth2/v3/certs';
 const ISSUERS = ['accounts.google.com', 'https://accounts.google.com'];
@@ -62,6 +62,28 @@ async function sessionAccount(db, request) {
 }
 
 const accountView = (row) => ({ name: row.name, email: row.email });
+
+/** The account a request was sent from (its Bearer session token), or null for a guest. */
+export async function accountOf(db, request) {
+  const token = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+  if (!token) return null;
+  const row = await db.prepare('SELECT account FROM sessions WHERE token = ?').bind(token).first();
+  return row?.account ?? null;
+}
+
+/**
+ * When an online game ends, it goes into the match history of every signed-in player who sat in it, whatever
+ * happens to their browser. The entry is the one their own screen would record, so it is never counted twice.
+ */
+export async function recordOnlineGame(db, code, S) {
+  const { results = [] } = await db.prepare('SELECT seat, account FROM players WHERE code = ? AND account IS NOT NULL').bind(code).all();
+  for (const { seat, account } of results) {
+    const row = await db.prepare('SELECT profile FROM accounts WHERE id = ?').bind(account).first();
+    if (!row) continue;
+    const profile = fitProfile(mergeProfiles(readProfile(row), { history: [matchEntry(S, { mode: 'online', code }, seat)] }));
+    await db.prepare('UPDATE accounts SET profile = ?, updated = ? WHERE id = ?').bind(JSON.stringify(profile), Date.now(), account).run();
+  }
+}
 
 /** Handles /api/auth/... and /api/me/...; returns null for any other path. */
 export async function handleAccounts(request, env, parts) {

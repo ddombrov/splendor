@@ -231,6 +231,7 @@ export default function Player({ S, idx, earlyId = null, dispatch, onInspect, co
   }
 
   tallest.current = 0;
+  const bottomZ = zoomed ? colW / 124 : wide ? 0.68 : 0.52;
   return (
     <Card
       onClick={onOpen ? (e) => { if (!e.target.closest('[data-card-id], .pile')) onOpen(); } : undefined}
@@ -292,14 +293,15 @@ export default function Player({ S, idx, earlyId = null, dispatch, onInspect, co
 
       </div>
 
-      <div className="compact-cards mt-auto pt-4" style={{ '--z': zoomed ? 0.9 : wide ? 0.68 : 0.52 }}>
+      {/* Reserved and royal cards are as wide as the token columns, the same size as the cards under them. */}
+      <div className="compact-cards mt-auto pt-4" style={{ '--z': bottomZ }}>
         <div className="rowline wrap items-end">
           {Array.from({ length: resCap(p) }, (_, i) => {
             const c = p.res[i];
             if (!c) return <div key={`slot${i}`} className="slot" />;
             return reserved(c, i);
           })}
-          <div className="ml-auto">{royals(zoomed ? 0.9 : wide ? 0.68 : 0.52)}</div>
+          <div className="ml-auto">{royals(bottomZ)}</div>
         </div>
       </div>
     </Card>

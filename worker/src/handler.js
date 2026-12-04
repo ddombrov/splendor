@@ -8,7 +8,7 @@
  */
 import { createGame, reduce } from '../../src/engine/engine.js';
 import { playOutTurn } from '../../src/engine/bot.js';
-import { handleAccounts } from './accounts.js';
+import { accountOf, handleAccounts, recordOnlineGame } from './accounts.js';
 
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 const QUEUE_WAIT = 70 * 1000; // a waiting ticket older than this is dropped
@@ -77,6 +77,18 @@ async function recordPlayer(db, request, code, seat, name) {
     .bind(code, seat, name || null, cf.city ?? null, cf.region ?? null, cf.country ?? null, Date.now()).run();
 }
 
+/**
+ * Links the signed-in account sending a request (if any) to its seat, so the game's result reaches that account.
+ * Returns true when the seat was newly linked.
+ */
+async function linkSeat(db, request, code, seat) {
+  const account = await accountOf(db, request);
+  if (!account) return false;
+  await db.prepare('INSERT OR IGNORE INTO players (code, seat, at) VALUES (?, ?, ?)').bind(code, seat, Date.now()).run();
+  const res = await db.prepare('UPDATE players SET account = ? WHERE code = ? AND seat = ? AND (account IS NULL OR account != ?)').bind(account, code, seat, account).run();
+  return res.meta.changes === 1;
+}
+
 async function readJson(request) {
   try { return await request.json(); } catch { return {}; }
 }
@@ -101,6 +113,7 @@ export async function handle(request, env) {
       const source = body.source === 'official' ? 'official' : 'random';
       const { code, tokens } = await createRoom(db, { exp: !!body.exp, source, paired: false, names: [cleanName(body.name)], options: { randomCards: !!body.randomCards, randomRoyals: !!body.randomRoyals, turnSeconds: body.turnSeconds } });
       await recordPlayer(db, request, code, 0, cleanName(body.name));
+      await linkSeat(db, request, code, 0);
       return json({ code, seat: 0, token: tokens[0] });
     }
 
@@ -124,6 +137,7 @@ export async function handle(request, env) {
       S.players[1].name = name;
       await db.prepare('UPDATE rooms SET state = ? WHERE code = ?').bind(JSON.stringify(S), code).run();
       await recordPlayer(db, request, code, 1, name);
+      await linkSeat(db, request, code, 1);
       return json({ code, seat: 1, token });
     }
 
@@ -136,6 +150,7 @@ export async function handle(request, env) {
       if (body.seat !== 0 && body.seat !== 1) return fail(400, 'bad', 'Pick a player.');
       const token = hex(16);
       await db.prepare(`UPDATE rooms SET seat${body.seat} = ?, active${body.seat} = ? WHERE code = ?`).bind(token, Date.now(), code).run();
+      await linkSeat(db, request, code, body.seat);
       return json({ code, seat: body.seat, token });
     }
 
@@ -145,6 +160,11 @@ export async function handle(request, env) {
       const seat = seatOf(row, url.searchParams.get('token'));
       if (seat == null) return fail(403, 'forbidden', 'You are not in that game.');
       await db.prepare(`UPDATE rooms SET active${seat} = ? WHERE code = ?`).bind(Date.now(), code).run();
+      // A player who signs in during a game (or after it ended) still gets its result.
+      if (await linkSeat(db, request, code, seat)) {
+        const state = JSON.parse(row.state);
+        if (state.over) await recordOnlineGame(db, code, state);
+      }
       return json(roomView({ ...row, [`active${seat}`]: Date.now() }, seat));
     }
 
@@ -186,6 +206,9 @@ export async function handle(request, env) {
         .bind(JSON.stringify(next), now, now, code, row.rev).run();
       if (res.meta.changes !== 1) return stale();
       await db.prepare('INSERT INTO moves (room, rev, seat, action, at) VALUES (?, ?, ?, ?, ?)').bind(code, row.rev + 1, seat, JSON.stringify(safe), now).run();
+      await linkSeat(db, request, code, seat);
+      // The game just ended: its result goes into each signed-in player's history on the server.
+      if (!S.over && next.over) await recordOnlineGame(db, code, next);
       return json({ ok: true, ...roomView({ ...row, state: JSON.stringify(next), rev: row.rev + 1, [`active${seat}`]: now }, seat) });
     }
 
@@ -244,6 +267,7 @@ export async function handle(request, env) {
       const room = await getRoom(db, row.code);
       const named = room ? JSON.parse(room.state).players[row.seat]?.name : null;
       await recordPlayer(db, request, row.code, row.seat, named);
+      await linkSeat(db, request, row.code, row.seat);
       return json({ code: row.code, seat: row.seat, token: row.token });
     }
     if (method === 'DELETE' && ticket) {

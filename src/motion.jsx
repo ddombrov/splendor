@@ -124,7 +124,8 @@ function Flight({ f, onLanded, scroller }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const box = { position: 'fixed', left: f.from.left, top: f.from.top, width: f.from.width, height: f.from.height, zIndex: 80, pointerEvents: 'none' };
+  // Above the board and the hands, but under the Settings button (46) and any open dialog (50).
+  const box = { position: 'fixed', left: f.from.left, top: f.from.top, width: f.from.width, height: f.from.height, zIndex: 45, pointerEvents: 'none' };
   if (f.type === 'token' || f.type === 'refill') {
     return <div ref={ref} style={{ ...box, lineHeight: 0 }}><TokenArt kind={f.kind} size={f.from.width} /></div>;
   }

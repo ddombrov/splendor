@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS players (
   region TEXT,
   country TEXT,
   at INTEGER NOT NULL,
+  account TEXT,          -- the signed-in account in this seat, if any, so the result reaches it when the game ends
   PRIMARY KEY (code, seat)
 );
 CREATE INDEX IF NOT EXISTS rooms_last_move ON rooms (last_move);

@@ -66,6 +66,30 @@ describe.skipIf(!sqliteAvailable)('accounts', () => {
     expect(synced.body.profile.names[0]).toBe('Daniel');
   });
 
+  it('puts a finished online game into both signed-in players’ accounts, without the browser', async () => {
+    const a = (await api('POST', '/api/auth/google', { credential: await idToken({ sub: 'host' }) })).body.token;
+    const b = (await api('POST', '/api/auth/google', { credential: await idToken({ sub: 'guest' }) })).body.token;
+    const room = (await api('POST', '/api/rooms', { name: 'Daniel' }, a)).body;
+    const guest = (await api('POST', `/api/rooms/${room.code}/join`, { name: 'Maaike' }, b)).body;
+    await api('POST', `/api/rooms/${room.code}/action`, { token: room.token, baseRev: 0, action: { type: 'chooseFirst', player: 0 } }, a);
+    await api('POST', `/api/rooms/${room.code}/action`, { token: room.token, baseRev: 1, action: { type: 'resign' } }, a);
+    const host = (await api('GET', '/api/me', null, a)).body.profile.history;
+    const other = (await api('GET', '/api/me', null, b)).body.profile.history;
+    expect(host).toMatchObject([{ mode: 'online', you: 'Daniel', opponent: 'Maaike', won: false, resigned: true }]);
+    expect(other).toMatchObject([{ mode: 'online', you: 'Maaike', won: true }]);
+    expect(guest.seat).toBe(1);
+  });
+
+  it('gives a game’s result to a player who signs in only after it ended', async () => {
+    const room = (await api('POST', '/api/rooms', { name: 'Daniel' })).body;
+    const guest = (await api('POST', `/api/rooms/${room.code}/join`, { name: 'Maaike' })).body;
+    await api('POST', `/api/rooms/${room.code}/action`, { token: room.token, baseRev: 0, action: { type: 'chooseFirst', player: 0 } });
+    await api('POST', `/api/rooms/${room.code}/action`, { token: room.token, baseRev: 1, action: { type: 'resign' } });
+    const b = (await api('POST', '/api/auth/google', { credential: await idToken({ sub: 'late' }) })).body.token;
+    await api('GET', `/api/rooms/${room.code}?token=${guest.token}`, null, b);
+    expect((await api('GET', '/api/me', null, b)).body.profile.history).toMatchObject([{ won: true, you: 'Maaike' }]);
+  });
+
   it('signs out, after which the session no longer works', async () => {
     const { body } = await api('POST', '/api/auth/google', { credential: await idToken({ sub: 'g3' }) });
     expect((await api('POST', '/api/auth/logout', {}, body.token)).status).toBe(200);

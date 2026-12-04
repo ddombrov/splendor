@@ -497,7 +497,8 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
     const next = { left: (b.left - a.left) / sc, top: (b.top - a.top) / sc, width: b.width / sc, height: b.height / sc };
     if (!stealBox || Object.keys(next).some((key) => Math.abs(next[key] - stealBox[key]) > 1)) setStealBox(next);
   });
-  const handWidth = tall ? w - 40 : stealing && stealBox ? stealBox.width : strip ? padX + boardColW + 12 : sideW + 12 + boardColW;
+  // The width the opened hand's columns share: the panel's width less its own padding and the hand's.
+  const handWidth = tall ? w - 40 : stealing && stealBox ? stealBox.width - 32 : strip ? padX + boardColW + 12 : sideW + 12 + boardColW;
   const openHand = shownHand != null && (
     <div
       key="open"
@@ -514,7 +515,7 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
       {/* Closing by hand works on touch screens too, where there is no hover to leave. */}
       {!forcedHand && <button type="button" aria-label="Close" title="Close" className="absolute right-2 top-2 z-10 rounded-md px-2 text-2xl leading-none text-white/80 hover:bg-white/10 hover:text-white" onClick={() => { closedHand.current = hovered; setHovered(null); }}>✕</button>}
       <div className="flex h-full flex-col" style={{ width: tall ? '100%' : stealing && stealBox ? stealBox.width - 32 : strip ? padX + boardColW : sideW + 12 + boardColW - 12 }}>
-        <Player S={S} idx={shownHand} earlyId={early?.id} dispatch={pdispatch} onInspect={setInspect} colW={Math.floor((handWidth - 36 - (kinds(S).length) * 12) / (kinds(S).length + 1))} viewer={seat} buying={buying} zoomed wide />
+        <Player S={S} idx={shownHand} earlyId={early?.id} dispatch={pdispatch} onInspect={setInspect} colW={Math.floor((handWidth - 48 - (kinds(S).length) * 12) / (kinds(S).length + 1))} viewer={seat} buying={buying} zoomed wide />
         {/* On a phone the hint stays in its usual place under the board. */}
         {forcedHand && prompt && !tall && (
           <div className="hintbox mt-3 flex min-h-[90px] shrink-0 items-center px-8 py-5 font-bold leading-snug text-white" style={{ fontSize: cell * 0.155 }}>{prompt}</div>
@@ -713,7 +714,7 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
       <div ref={scrollRef} className={cn('fixed inset-0', tall ? 'overflow-y-auto overflow-x-hidden overscroll-contain' : 'overflow-hidden')}>
         <div>
           <div className="stage relative flex flex-col gap-2 p-2.5" onClick={(e) => { if (e.currentTarget.contains(e.target) && !e.target.closest('[data-card-id], [data-keep]')) setInspect(null); }} style={tall ? { width: w, minHeight: h, zoom: k, '--cell': `${cell}px` } : { width: w, height: h, transform: `scale(${k})`, transformOrigin: '0 0', '--cell': `${cell}px` }}>
-            <div data-keep className={cn('z-30 flex items-center gap-1.5', tall ? 'justify-end' : 'absolute right-3 top-3')} > 
+            <div data-keep className={cn('z-[46] flex items-center gap-1.5', tall ? 'justify-end' : 'absolute right-3 top-3')} > 
               {secondsLeft != null && <span title="Time left for this turn" className={cn('rounded-md px-2.5 py-1 text-sm font-bold tabular-nums text-white', secondsLeft <= 5 ? 'bg-red-600' : 'bg-black/30')}>⏱ {secondsLeft}s</span>}
               {S.over && !overOpen && <Button variant="ghost" className="h-10 px-3 text-sm text-white hover:bg-white/10 hover:text-white" onClick={() => setOverOpen(true)}>Game over</Button>}
               {canFull && <Button variant="ghost" className="h-10 gap-2 px-3 text-sm text-white hover:bg-white/10 hover:text-white" title={isFull ? 'Leave full screen' : 'Full screen'} aria-label={isFull ? 'Leave full screen' : 'Full screen'} onClick={toggleFull}>{isFull ? <Minimize2 className="size-5" /> : <Maximize2 className="size-5" />}</Button>}
@@ -894,6 +895,8 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
               </Button>
             </div>
           )}
+          {/* Nothing has been played yet, so leaving needs no question; an online game can still be rejoined. */}
+          {!coin && <Button variant="ghost" className="w-full" onClick={onExit}>Leave game</Button>}
         </DialogContent>
       </Dialog>
 
