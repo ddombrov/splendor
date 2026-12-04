@@ -482,7 +482,8 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
   const colRef = useRef(null);
   const boardColRef = useRef(null);
   const forcedHand = (pd?.type === 'steal' || pd?.type === 'wild') && myTurn;
-  const shownHand = pd?.type === 'steal' && myTurn ? 1 - S.cur : pd?.type === 'wild' && myTurn ? S.cur : hovered;
+  // Phones have no enlarged hand: the small hands show everything, steals and wild colours included.
+  const shownHand = tall ? null : pd?.type === 'steal' && myTurn ? 1 - S.cur : pd?.type === 'wild' && myTurn ? S.cur : hovered;
   // On a phone the opened hand takes the place of that player's small hand below the board, so the board and the
   // other hand stay in view and the page just grows.
   // While stealing on a wider screen, the other player's hand covers only the board, so this player's own hand

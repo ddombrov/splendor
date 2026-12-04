@@ -99,6 +99,9 @@ export default function Player({ S, idx, earlyId = null, dispatch, onInspect, co
   const wildColors = pd?.type === 'wild' && active && mine ? pd.colors : [];
   // While tokens must be discarded, the columns holding some glow like a wild card's colours, and a tap returns one.
   const discardPick = (k) => (canDisc && p.tok[k] > 0 ? () => dispatch({ type: 'disc', c: k }) : null);
+  // On a phone the small hand is the only view, so it also takes the wild colour and steal choices.
+  const smallPick = (k) => (wildColors.includes(k) ? () => dispatch({ type: 'wild', c: k })
+    : canSteal && k !== 'gold' && p.tok[k] > 0 ? () => dispatch({ type: 'steal', c: k }) : discardPick(k));
   const b = bonuses(p);
   // Pearl and gold come last in every game, so the royal cards always sit under those two columns.
   const all = [...kinds(S).filter((k) => k !== 'pearl'), 'pearl', 'gold'];
@@ -159,13 +162,13 @@ export default function Player({ S, idx, earlyId = null, dispatch, onInspect, co
             const shown = compact ? owned : owned.slice(-MAX_STACK);
             const step = shown.length > 1 ? (compact ? Math.round(cw * 0.52) : Math.min(Math.round(cw * 0.52), Math.floor((cw * 1.8) / (shown.length - 1)))) : 0;
             return (
-              <div key={k} title={discardPick(k) ? `Discard a ${k} token` : `${k}: ${p.tok[k]} tokens${owned.length ? `, ${owned.length} cards` : ''}`} className={cn('flex shrink-0 flex-col items-center gap-0.5', discardPick(k) && 'wildpick')} style={{ width: cw, '--pick': PAL[k].glow }} onClick={discardPick(k) ?? undefined}>
+              <div key={k} title={smallPick(k) ? (canDisc ? `Discard a ${k} token` : canSteal ? `Steal a ${k} token` : `Copy ${k}`) : `${k}: ${p.tok[k]} tokens${owned.length ? `, ${owned.length} cards` : ''}`} className={cn('flex shrink-0 flex-col items-center gap-0.5', smallPick(k) && 'wildpick')} style={{ width: cw, '--pick': PAL[k].glow }} onClick={smallPick(k) ?? undefined}>
                 <TokenArt kind={k} size={Math.round(cw * 0.84)} />
                 <span className="text-base font-extrabold leading-none">{p.tok[k]}</span>
                 {shown.length > 0 && (
                   <div className="compact-cards relative mt-0.5" style={{ '--z': cw / 124, width: cw, height: ch + step * (shown.length - 1) }}>
                     {shown.map((card, i) => (
-                      <div key={card.id} className="absolute left-0 cursor-zoom-in overflow-hidden rounded-[4px]" style={{ top: i * step, width: cw, height: ch, zIndex: i }} onClick={() => !discardPick(k) && onInspect?.(card)}>
+                      <div key={card.id} className="absolute left-0 cursor-zoom-in overflow-hidden rounded-[4px]" style={{ top: i * step, width: cw, height: ch, zIndex: i }} onClick={() => !smallPick(k) && onInspect?.(card)}>
                         {ownedCard(card)}
                       </div>
                     ))}
@@ -177,7 +180,7 @@ export default function Player({ S, idx, earlyId = null, dispatch, onInspect, co
             );
           })}
         </div>
-        <div className="compact-cards mt-auto flex shrink-0 gap-1 pt-5" style={{ '--z': cw / 124 }}>{bottom}</div>
+        <div className="compact-cards mt-auto flex shrink-0 gap-1 pt-8" style={{ '--z': cw / 124 }}>{bottom}</div>
         </div>
         </div>
       </Card>
