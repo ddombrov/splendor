@@ -44,6 +44,8 @@ export async function signIn(credential) {
   const data = await call('POST', '/auth/google', { credential, profile: localProfile() });
   set({ token: data.token, name: data.account.name, email: data.account.email });
   applyProfile(data.profile);
+  // With no name anywhere yet, the player goes by their Google first name; it reaches the account on the next sync.
+  if (!savedName() && data.account.name) { rememberName(data.account.name.split(' ')[0].slice(0, 20)); syncProfile(); }
 }
 
 /** Sends this device's profile and takes back the merged one. Signed out, or offline, it does nothing. */

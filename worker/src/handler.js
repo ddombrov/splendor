@@ -185,13 +185,15 @@ export async function handle(request, env) {
       const mine = S.awaitingFirst ? seat === 0 && action.type === 'chooseFirst' : S.cur === seat;
       const resign = action.type === 'resign';
       const view = action.type === 'view'; // the shared look can be changed by either player at any time
+      const rename = action.type === 'rename'; // and each player may rename themselves at any time
       // Speed mode: once a turn's time is up (checked here, with a little slack), either player may have it played out.
       const timeout = action.type === 'timeout';
       if (timeout && (!S.turnSeconds || S.awaitingFirst || Date.now() < (S.turnAt ?? row.last_move) + S.turnSeconds * 1000 - 3000)) {
         return json({ ok: false, reason: 'early', ...roomView(row, seat) });
       }
-      if (!mine && !resign && !view && !timeout) return json({ ok: false, reason: 'not-your-turn', ...roomView(row, seat) });
-      const safe = resign ? { type: 'resign', player: seat } : view ? { type: 'view', look: action.look, counters: action.counters } : timeout ? { type: 'timeout' } : action;
+      if (!mine && !resign && !view && !timeout && !rename) return json({ ok: false, reason: 'not-your-turn', ...roomView(row, seat) });
+      const safe = resign ? { type: 'resign', player: seat } : view ? { type: 'view', look: action.look, counters: action.counters } : timeout ? { type: 'timeout' }
+        : rename ? { type: 'rename', player: seat, name: cleanName(action.name) } : action;
 
       let next;
       try { next = timeout ? playOutTurn(S) : reduce(S, safe); } catch { return json({ ok: false, reason: 'illegal', ...roomView(row, seat) }); }

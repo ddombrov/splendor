@@ -238,7 +238,8 @@ export default function Player({ S, idx, earlyId = null, dispatch, onInspect, co
   return (
     <Card
       onClick={onOpen ? (e) => { if (!e.target.closest('[data-card-id], .pile')) onOpen(); } : undefined}
-      className={cn('relative min-h-0 flex-1 gap-0 overflow-hidden border-transparent bg-transparent p-3 shadow-none', active && !zoomed && 'border-primary/50', onOpen && 'cursor-zoom-in')}
+      // When long stacks no longer fit, the enlarged hand scrolls rather than cutting off the reserved cards.
+      className={cn('relative min-h-0 flex-1 gap-0 border-transparent bg-transparent p-3 shadow-none', zoomed ? 'overflow-y-auto overflow-x-hidden' : 'overflow-hidden', active && !zoomed && 'border-primary/50', onOpen && 'cursor-zoom-in')}
     >
       {active && !zoomed && <BorderBeam size={120} duration={9} borderWidth={2} colorFrom="#d9b15a" colorTo="#d9b15a00" />}
       <div ref={handRef} className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
@@ -256,7 +257,8 @@ export default function Player({ S, idx, earlyId = null, dispatch, onInspect, co
           const owned = ownedOf(k);
           const z = colW / 124;
           const full = Math.round(colW * 1.525);
-          const strip = owned.length > 1 ? Math.max(stackRoom == null ? 10 : 4, Math.min(Math.round((zoomed ? 62 : 40) * z), Math.floor((stackRoom ?? colW * 4.2 - full) / (owned.length - 1)))) : 0;
+          // Each card under another keeps at least its top strip (points and gem) in view, never just an outline.
+          const strip = owned.length > 1 ? Math.max(Math.round(full * 0.22), Math.min(Math.round((zoomed ? 62 : 40) * z), Math.floor((stackRoom ?? colW * 4.2 - full) / (owned.length - 1)))) : 0;
           tallest.current = Math.max(tallest.current, strip * (owned.length - 1));
           const tok = zoomed ? Math.min(colW - 6, 80) : 32;
           return (

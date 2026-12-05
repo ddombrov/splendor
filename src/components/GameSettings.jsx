@@ -15,14 +15,16 @@ import { historyStats, loadHistory } from '../lib/history.js';
 import { GOOGLE_CLIENT_ID, signIn, signOut, syncProfile, useAccount } from '../lib/account.js';
 
 /** One player's saved name: "Playing as X" with a Change link, or a text box while it is being changed. */
+/** A name is saved as it is typed: there is no Save button, leaving Settings keeps whatever was typed last. */
 function NameRow({ label, value, onSave, taken }) {
   const [draft, setDraft] = useState(null);
   const clash = draft != null && taken && draft.trim().toLowerCase() === taken.toLowerCase();
-  const save = () => {
-    if (clash) return;
-    if (draft.trim()) onSave(draft.trim());
-    setDraft(null);
+  const type = (v) => {
+    setDraft(v);
+    const name = v.trim();
+    if (name && !(taken && name.toLowerCase() === taken.toLowerCase())) onSave(name);
   };
+  const save = () => { if (!clash) setDraft(null); };
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -32,11 +34,9 @@ function NameRow({ label, value, onSave, taken }) {
             {value ? <>Playing as <b className="text-foreground">{value}</b></> : 'No name yet'}
             <button type="button" className="underline hover:text-foreground" onClick={() => setDraft(value)}>Change</button>
           </span>
-        ) : (
-          <Button size="sm" variant="outline" className="ml-auto" disabled={clash} onClick={save}>Save</Button>
-        )}
+        ) : null}
       </div>
-      {draft != null && <NameField autoFocus value={draft} onChange={setDraft} onEnter={save} placeholder={label} />}
+      {draft != null && <NameField autoFocus value={draft} onChange={type} onEnter={save} placeholder={label} />}
       {clash && <p className="text-sm text-amber-400">The two players need different names.</p>}
     </div>
   );
@@ -47,8 +47,8 @@ function PlayerNames() {
   const [names, setNames] = useState(() => [savedName(), savedName2()]);
   return (
     <div className="space-y-3">
-      <NameRow label="Player 1" value={names[0]} taken={names[1]} onSave={(n) => { rememberName(n); setNames([n, names[1]]); syncProfile(); }} />
-      <NameRow label="Player 2" value={names[1]} taken={names[0]} onSave={(n) => { rememberName2(n); setNames([names[0], n]); syncProfile(); }} />
+      <NameRow label="Player 1" value={names[0]} taken={names[1]} onSave={(n) => { rememberName(n); setNames([n, names[1]]); }} />
+      <NameRow label="Player 2" value={names[1]} taken={names[0]} onSave={(n) => { rememberName2(n); setNames([names[0], n]); }} />
     </div>
   );
 }
@@ -160,6 +160,8 @@ export default function GameSettings({ onClose, inGame = false, local = false, c
   const [pending, setPending] = useState(null);
   const [profile, setProfile] = useState(false);
   const account = useAccount();
+  // Names typed here reach the account once Settings closes, not on every key.
+  useEffect(() => () => { syncProfile(); }, []);
   const [maaikeMapping, setMaaikeMapping] = useState(false);
 
   const rows = [
@@ -175,7 +177,7 @@ export default function GameSettings({ onClose, inGame = false, local = false, c
   const value = (r) => (r.key === 'look' ? classic : r.key === 'maaike' ? look === 'maaike' : r.key === 'counters' ? counters : r.key === 'bottom' ? bottom : r.key === 'localBottom' ? localBottom : r.key === 'speed' ? speed : r.needsModern && noRandom ? false : !!shown[r.key]);
   const noRandom = classic || !!shown.exp; // every card of the expansion and the original look is printed
   const disabled = (r) => (r.game && inGame && locked) || (r.needsModern && noRandom);
-  const note = (r) => (r.game && inGame && locked ? 'Fixed for an online game.' : r.needsModern && noRandom ? r.text : r.text);
+  const note = (r) => (r.game && inGame && locked ? null : r.text); // a setting fixed for an online game is just greyed out
   const change = (r, on) => {
     if (r.key === 'look') { setLook(on ? 'classic' : 'modern'); if (on && maaikeGame) setMaaikeOff(true); }
     else if (r.key === 'maaike') setMaaikeOff(!on);

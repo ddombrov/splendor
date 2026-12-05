@@ -73,13 +73,14 @@ export default function CardMapping({ right: RIGHT = 'modern', onClose }) {
   const royals = shows('royals') ? ROYALS.filter(keep) : [];
   const chip = (on) => `rounded-full border px-3 py-1 text-sm font-semibold ${on ? 'border-[#d9b15a] bg-[#d9b15a] text-[#17130a]' : 'border-white/30 bg-[#16202e] hover:bg-white/10'}`;
   return (
-    <div className={`fixed inset-0 space-y-6 overflow-auto p-6 text-white ${onClose ? 'z-[100] bg-[#0e1520]' : ''}`}>
+    // The title and filters never scroll: only the cards below them do.
+    <div className={`fixed inset-0 flex flex-col text-white ${onClose ? 'z-[100] bg-[#0e1520]' : ''}`}>
+      <div className="shrink-0 space-y-3 bg-[#0e1520] px-6 pb-3 pt-6 shadow-lg">
       <div className="flex items-center justify-between gap-4">
         <h1 className="text-2xl font-bold">Card mapping</h1>
         {onClose && <button type="button" onClick={onClose} className="rounded-md border border-white/30 px-3 py-1.5 text-sm font-semibold hover:bg-white/10">Close</button>}
       </div>
-      {/* The filters stay pinned to the very top while the page scrolls: the page's own padding is cancelled so nothing shows above or beside them. */}
-      <div className="sticky -top-6 z-10 -mx-6 space-y-2 bg-[#0e1520] px-6 py-3 shadow-lg">
+      <div className="space-y-2">
         <div className="flex flex-wrap gap-2">
           {FILTERS.map(([k, label]) => <button key={k} type="button" onClick={() => setFilter(k)} className={chip(filter === k)}>{label}</button>)}
         </div>
@@ -87,6 +88,8 @@ export default function CardMapping({ right: RIGHT = 'modern', onClose }) {
           {PARTS.map(([k, label]) => <button key={k} type="button" onClick={() => setPart(k)} className={chip(part === k)}>{label}</button>)}
         </div>
       </div>
+      </div>
+      <div className="min-h-0 flex-1 space-y-6 overflow-auto p-6">
       {all && shows('tokens') && <Section title="Tokens">
         {TOKENS.map((k) => <Pair key={k} label={k}><TokenArt kind={k} size={56} look="classic" /><TokenArt kind={k} size={56} look={RIGHT} /></Pair>)}
       </Section>}
@@ -121,6 +124,7 @@ export default function CardMapping({ right: RIGHT = 'modern', onClose }) {
           </section>
         );
       })}
+      </div>
     </div>
   );
 }

@@ -9,7 +9,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
-import { api } from './net/api.js';
+import { api, savedName, savedName2 } from './net/api.js';
 import { botActions, playOutTurn } from './engine/bot.js';
 import { perkText } from './engine/data.js';
 import { createGame, reduce, cur, opp, plan, canPass, canReplenish, endOptions, validLine, selectedCard, resCap, roomLeft, kinds, limitCount, winReason } from './engine/engine.js';
@@ -168,9 +168,12 @@ const markInfinite = (S) => {
 
 const freshGame = (session) => {
   const g = createGame(session.exp, newSeed(), null, { randomCards: session.randomCards, randomRoyals: session.randomRoyals, turnSeconds: session.turnSeconds });
-  if (session.name) g.players[0].name = session.name;
+  // The names saved now, so a name changed during a game carries over to the next one.
+  const name = savedName() || session.name;
+  const name2 = savedName2() || session.name2;
+  if (name) g.players[0].name = name;
   if (session.mode === 'ai') g.players[1].name = 'Computer';
-  if (session.mode === 'device' && session.name2) g.players[1].name = session.name2;
+  if (session.mode === 'device' && name2 && name2.toLowerCase() !== (name || '').toLowerCase()) g.players[1].name = name2;
   return markInfinite(g);
 };
 
@@ -233,7 +236,7 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
   /** Every change to the game goes through here, so the rules about whose turn it is live in one place. */
   const dispatch = useCallback((a) => {
     const before = Sref.current;
-    if (seat != null && !['resign', 'view', 'timeout'].includes(a.type)) {
+    if (seat != null && !['resign', 'view', 'timeout', 'rename'].includes(a.type)) {
       const mine = before.awaitingFirst ? (a.type === 'chooseFirst' && (!online || seat === 0)) : before.cur === seat;
       if (!mine) return;
     }
@@ -243,6 +246,27 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
     Sref.current = next;
     setS(next);
   }, [seat, online, send]);
+
+  // A name changed in Settings during a game is taken up by the game at once (online, the other screen sees it too),
+  // and everything that depends on names follows: the Maaike version, the infinite test player.
+  useEffect(() => {
+    const onNames = () => {
+      const now = Sref.current;
+      if (online) {
+        if (seat != null && savedName() && now.players[seat].name !== savedName()) dispatch({ type: 'rename', name: savedName() });
+        return;
+      }
+      let next = now;
+      if (savedName()) next = reduce(next, { type: 'rename', player: 0, name: savedName() });
+      if (session.mode === 'device' && savedName2()) next = reduce(next, { type: 'rename', player: 1, name: savedName2() });
+      if (next === now) return;
+      markInfinite(next);
+      Sref.current = next;
+      setS(next);
+    };
+    window.addEventListener('sd:names', onNames);
+    return () => window.removeEventListener('sd:names', onNames);
+  }, [online, seat, session.mode, dispatch]);
 
   // Online: ask the server for the other player's moves every two seconds.
   useEffect(() => {
@@ -581,6 +605,8 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
     dispatch({ type: 'cancelAction' });
     if (what === 'priv') dispatch({ type: 'priv' });
     else setPicked(what);
+    // Choosing to reserve picks up a gold token straight away, so it shows which one goes with the card.
+    if (what === 'reserve' && S.board.includes('gold')) dispatch({ type: 'tok', i: S.board.indexOf('gold') });
   };
   const endOpts = pd?.type === 'endabil' ? endOptions(S) : [];
   // The end-of-turn counterfeiter powers sit on the board's buttons. When they do not all fit, the three peeks share one button.
@@ -728,7 +754,8 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
                 <div className={cn('board-wrap', slots)}>
                   <div className="board">
                     {S.board.map((c, i) => {
-                      let cls = selIdx.includes(i) ? 'sel' : '';
+                      // A card that could be reserved shows the gold token that would go with it.
+                      let cls = selIdx.includes(i) || (alsoReserve && i === gold) ? 'sel' : '';
                       if (pd?.type === 'pick') cls += c === pd.color || (pd.plus && c !== 'gold' && pd.left === 2) ? ' hl' : ' dim';
                       else if (pd?.type === 'multi') cls += c === 'gold' ? ' dim' : '';
                       else if (pd) cls += ' dim';

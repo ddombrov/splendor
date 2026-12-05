@@ -517,6 +517,12 @@ const handlers = {
     if (!['modern', 'classic', 'maaike'].includes(look) || typeof counters !== 'boolean') return;
     S.view = { look, counters };
   },
+  // A player renamed mid-game. Names tell the players apart, so two players cannot share one.
+  rename(S, { player, name }) {
+    const n = typeof name === 'string' ? name.replace(/\s+/g, ' ').trim().slice(0, 20) : '';
+    if ((player !== 0 && player !== 1) || !n || n.toLowerCase() === S.players[1 - player].name.toLowerCase()) return;
+    S.players[player].name = n;
+  },
   pass(S) {
     if (!canPass(S)) return;
     log(S, `${cur(S).name} has no possible move and passes.`);
@@ -627,7 +633,7 @@ export function reduce(state, a) {
   const S = structuredClone(state);
   S.toast = null;
   if (S.over) return state;
-  if (S.awaitingFirst && !['chooseFirst', 'resign', 'view'].includes(a.type)) return state;
+  if (S.awaitingFirst && !['chooseFirst', 'resign', 'view', 'rename'].includes(a.type)) return state;
   if (a.type === 'undo') return S.undo && (!S.pending || S.pending.type === 'discard') ? S.undo : state;
   const before = !S.main && MAIN_ACTIONS.includes(a.type) ? state : null;
   handlers[a.type]?.(S, a);
