@@ -773,7 +773,6 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
                       else if (pd?.type === 'multi') cls += c === 'gold' ? ' dim' : glow(true);
                       else if (pd) cls += ' dim';
                       else if (c === 'gold') cls += glow(alsoReserve);
-                      else cls += glow(idle && !!S.mode);
                       return (
                         <div className={cn('cell', selIdx.includes(i) && 'picked')} data-cell={i} key={i}>
                           {c && <div className={hiding.includes(i) ? 'invisible' : undefined}><Token kind={c} cls={cls} size={Math.round(cell * 0.85)} onClick={guard(() => dispatch({ type: 'tok', i }))} /></div>}
