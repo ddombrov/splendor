@@ -108,7 +108,7 @@ function GameDialog({ mode, exp, resumable, rejoin, onClose, onStart, onJoined, 
           {joining ? <CodeEntry onJoined={onJoined} /> : (
             <>
               {needsName && <Field label="Your name"><NameField autoFocus value={name} onChange={setName} onEnter={() => name.trim() && go()} /></Field>}
-              {mode === 'ai' && <Field label="Difficulty"><Segmented value={opts.difficulty} onChange={(v) => set({ difficulty: v })} options={DIFFICULTIES} /></Field>}
+              {mode === 'ai' && <Field label="Difficulty"><Segmented value={opts.difficulty} onChange={(v) => set({ difficulty: v })} options={DIFFICULTIES} stack /></Field>}
               {rejoin && <p className="text-sm text-muted-foreground">Your online game is still going: {rejoin.names.join(' vs ')}, code {rejoin.code}.</p>}
               <DialogFooter>
                 {rejoin ? (

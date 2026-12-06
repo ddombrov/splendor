@@ -3,13 +3,13 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Gem } from '@/components/Art.jsx';
 import { cn } from '@/lib/utils';
 
-/** A row of choices where exactly one is picked. */
-export function Segmented({ value, onChange, options, className }) {
+/** A row of choices where exactly one is picked. With `stack`, phones list them one under another instead. */
+export function Segmented({ value, onChange, options, className, stack }) {
   return (
     <Tabs value={value} onValueChange={onChange} className={className}>
-      <TabsList className="w-full">
+      <TabsList className={cn('w-full', stack && 'max-sm:h-auto! max-sm:flex-col max-sm:items-stretch')}>
         {options.map((o) => (
-          <TabsTrigger key={o.value} value={o.value} disabled={o.disabled} className="flex-1">{o.label}</TabsTrigger>
+          <TabsTrigger key={o.value} value={o.value} disabled={o.disabled} className={cn('flex-1', stack && 'max-sm:py-2')}>{o.label}</TabsTrigger>
         ))}
       </TabsList>
     </Tabs>

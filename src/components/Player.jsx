@@ -174,7 +174,7 @@ export default function Player({ S, idx, earlyId = null, dispatch, onInspect, co
                     ))}
                   </div>
                 )}
-                
+                {owned.length > 0 && COLORS.includes(k) && <span title={`Points from ${k} cards`} className="whitespace-nowrap text-sm font-extrabold leading-none">{colorPts(p, k)}<span className="text-[0.65em] font-bold text-muted-foreground">pts</span></span>}
                 {!compact && owned.length > MAX_STACK && <span className="text-sm font-extrabold leading-none text-muted-foreground" title="Open this player to see every card">…</span>}
               </div>
             );

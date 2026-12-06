@@ -19,7 +19,7 @@ import Rules from './components/Rules.jsx';
 import GameSettings from './components/GameSettings.jsx';
 import GameLog from './components/GameLog.jsx';
 import { applyView, bottomPref, classicCardFile, localBottomPref, isInfiniteName, isMaaikeName, setMaaikeGame, useLook } from './lib/look.js';
-import { TokenArt, Scroll, Mini, CompleteIcon, Pic } from './components/Art.jsx';
+import { TokenArt, Scroll, Mini, CompleteIcon, Pic, PAL } from './components/Art.jsx';
 import { computeLayout } from './layout.js';
 import { clearSave, loadSave, writeSave } from './lib/saves.js';
 import { recordMatch } from './lib/history.js';
@@ -109,7 +109,7 @@ function statusText(S) {
 
 function Token({ kind, cls, onClick, size }) {
   return (
-    <div className={`tok ${cls || ''}`} onClick={onClick}>
+    <div className={`tok ${cls || ''}`} onClick={onClick} style={{ '--pick': PAL[kind].glow }}>
       <TokenArt kind={kind} size={size} />
     </div>
   );
@@ -657,11 +657,10 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
   // A chosen card that could also be reserved offers both: reserving takes a gold token from the board for it.
   const gold = S.board.indexOf('gold');
   const alsoReserve = action === 'buy' && idle && reservableSel && gold >= 0;
-  const reserveActs = [{ type: 'tok', i: gold }, { type: 'reserve' }];
-  const reserveOver = alsoReserve ? overAfter(reserveActs) : 0;
   const buttons = extras.length ? extras : action ? [
     ...(action !== 'priv' ? [{ label: completeLabel, disabled: !canComplete, onClick: complete, go: true }] : []),
-    ...(alsoReserve ? [{ label: reserveOver ? `Reserve and discard ${reserveOver}` : 'Reserve card', onClick: () => { setPicked(null); reserveActs.forEach(dispatch); }, go: true }] : []),
+    // Reserving needs a gold token, so the button only lights up once one is chosen (which makes the action a reserve).
+    ...(alsoReserve ? [{ label: 'Reserve card', title: 'Choose a gold token on the board to reserve this card', disabled: true }] : []),
     ...(privTake ? [{ label: privTake.spent === 1 ? 'Use privilege' : `Use ${privTake.spent} privileges`, onClick: () => { setPicked(null); dispatch({ type: 'cancelAction' }); privTake.acts.forEach(dispatch); } }] : []),
     { label: 'Cancel', disabled: !idle, onClick: cancel },
   ] : canPass(S) ? [
@@ -704,10 +703,14 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
     const card = rows.at(-1)?.querySelector('.card')?.getBoundingClientRect();
     if (pair.length < 2 || !card) { if (previewBox) setPreviewBox(null); return; }
     const gap = 12 * scale;
-    const left = Math.max(...pair.map(lastRight)) + gap;
-    const right = Math.max(...rows.map(lastRight));
+    // The space is as tall as two rows of cards and reaches the edge of the shop, so the enlarged card keeps its size
+    // late in the game, when rows have run short and the royals may all be claimed.
+    const pad = parseFloat(getComputedStyle(box).paddingRight) * scale;
+    const right = origin.right - pad;
     const top = Math.min(...pair.map((r) => [...r.children].map((c) => c.getBoundingClientRect().top)).flat());
-    const bottom = Math.max(...pair.map((r) => [...r.children].map((c) => c.getBoundingClientRect().bottom)).flat());
+    const bottom = Math.min(origin.bottom - pad, top + 2 * card.height + gap + 18 * scale);
+    const beside = rows.filter((r) => { const b = r.getBoundingClientRect(); return b.top < bottom && b.bottom > top; });
+    const left = Math.max(...beside.map(lastRight)) + gap;
     const next = right - left < card.width * 0.9 ? null : {
       left: (left - origin.left) / scale, top: (top - origin.top) / scale, width: (right - left) / scale, height: (bottom - top) / scale,
     };
@@ -740,7 +743,14 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
     <>
       <div ref={scrollRef} className={cn('fixed inset-0', tall ? 'overflow-y-auto overflow-x-hidden overscroll-contain' : 'overflow-hidden')}>
         <div>
-          <div className="stage relative flex flex-col gap-2 p-2.5" onClick={(e) => { if (e.currentTarget.contains(e.target) && !e.target.closest('[data-card-id], [data-keep]')) setInspect(null); }} style={tall ? { width: w, minHeight: h, zoom: k, '--cell': `${cell}px` } : { width: w, height: h, transform: `scale(${k})`, transformOrigin: '0 0', '--cell': `${cell}px` }}>
+          <div className="stage relative flex flex-col gap-2 p-2.5" onClick={(e) => {
+            if (!e.currentTarget.contains(e.target) || e.target.closest('[data-card-id], [data-keep]')) return;
+            setInspect(null);
+            // A tap on empty space also lets go of the chosen card, but not of chosen tokens.
+            if (e.target.closest('button, .tok, .pile, .card, [data-hand], .handboard')) return;
+            setEarly(null);
+            if (S.selCard && !S.sel.length && idle) { setPicked(null); dispatch({ type: 'cancelAction' }); }
+          }} style={tall ? { width: w, minHeight: h, zoom: k, '--cell': `${cell}px` } : { width: w, height: h, transform: `scale(${k})`, transformOrigin: '0 0', '--cell': `${cell}px` }}>
             <div data-keep className={cn('z-[46] flex items-center gap-1.5', tall ? 'justify-end' : 'absolute right-3 top-3')} > 
               {secondsLeft != null && <span title="Time left for this turn" className={cn('rounded-md px-2.5 py-1 text-sm font-bold tabular-nums text-white', secondsLeft <= 5 ? 'bg-red-600' : 'bg-black/30')}>⏱ {secondsLeft}s</span>}
               {S.over && !overOpen && <Button variant="ghost" className="h-10 px-3 text-sm text-white hover:bg-white/10 hover:text-white" onClick={() => setOverOpen(true)}>Game over</Button>}
@@ -754,11 +764,16 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
                 <div className={cn('board-wrap', slots)}>
                   <div className="board">
                     {S.board.map((c, i) => {
-                      // A card that could be reserved shows the gold token that would go with it.
-                      let cls = selIdx.includes(i) || (alsoReserve && i === gold) ? 'sel' : '';
-                      if (pd?.type === 'pick') cls += c === pd.color || (pd.plus && c !== 'gold' && pd.left === 2) ? ' hl' : ' dim';
-                      else if (pd?.type === 'multi') cls += c === 'gold' ? ' dim' : '';
+                      // Tokens that can be taken right now glow in their own colour, like the colours a wild card may copy.
+                      // A chosen card that could be reserved makes the gold tokens glow, since choosing one reserves it.
+                      const chosen = selIdx.includes(i);
+                      const glow = (can) => (can && myTurn && !chosen ? ' hl' : '');
+                      let cls = chosen ? 'sel' : '';
+                      if (pd?.type === 'pick') { const ok = c === pd.color || (pd.plus && c !== 'gold' && pd.left === 2); cls += ok ? glow(true) : ' dim'; }
+                      else if (pd?.type === 'multi') cls += c === 'gold' ? ' dim' : glow(true);
                       else if (pd) cls += ' dim';
+                      else if (c === 'gold') cls += glow(alsoReserve);
+                      else cls += glow(idle && (S.mode || (picked === 'take' && !S.sel.length)));
                       return (
                         <div className={cn('cell', selIdx.includes(i) && 'picked')} data-cell={i} key={i}>
                           {c && <div className={hiding.includes(i) ? 'invisible' : undefined}><Token kind={c} cls={cls} size={Math.round(cell * 0.85)} onClick={guard(() => dispatch({ type: 'tok', i }))} /></div>}
@@ -924,7 +939,7 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
             </div>
           )}
           {/* Nothing has been played yet, so leaving needs no question; an online game can still be rejoined. */}
-          {!coin && <Button variant="ghost" className="w-full" onClick={onExit}>Leave game</Button>}
+          {!coin && <Button variant="outline" className="w-full gap-2" onClick={onExit}><Pic name="leave-game" size={20} /> Leave game</Button>}
         </DialogContent>
       </Dialog>
 
