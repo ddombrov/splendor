@@ -605,8 +605,6 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
     dispatch({ type: 'cancelAction' });
     if (what === 'priv') dispatch({ type: 'priv' });
     else setPicked(what);
-    // Choosing to reserve picks up a gold token straight away, so it shows which one goes with the card.
-    if (what === 'reserve' && S.board.includes('gold')) dispatch({ type: 'tok', i: S.board.indexOf('gold') });
   };
   const endOpts = pd?.type === 'endabil' ? endOptions(S) : [];
   // The end-of-turn counterfeiter powers sit on the board's buttons. When they do not all fit, the three peeks share one button.
@@ -765,14 +763,14 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
                   <div className="board">
                     {S.board.map((c, i) => {
                       // Tokens that can be taken right now glow in their own colour, like the colours a wild card may copy.
-                      // A chosen card that could be reserved makes the gold tokens glow, since choosing one reserves it.
+                      // While reserving, the gold tokens glow until one is chosen: Reserve card needs both a card and a gold token.
                       const chosen = selIdx.includes(i);
                       const glow = (can) => (can && myTurn && !chosen ? ' hl' : '');
                       let cls = chosen ? 'sel' : '';
                       if (pd?.type === 'pick') { const ok = c === pd.color || (pd.plus && c !== 'gold' && pd.left === 2); cls += ok ? glow(true) : ' dim'; }
                       else if (pd?.type === 'multi') cls += c === 'gold' ? ' dim' : glow(true);
                       else if (pd) cls += ' dim';
-                      else if (c === 'gold') cls += glow(alsoReserve);
+                      else if (c === 'gold') cls += glow(alsoReserve || (action === 'reserve' && idle && S.goldSel == null));
                       return (
                         <div className={cn('cell', selIdx.includes(i) && 'picked')} data-cell={i} key={i}>
                           {c && <div className={hiding.includes(i) ? 'invisible' : undefined}><Token kind={c} cls={cls} size={Math.round(cell * 0.85)} onClick={guard(() => dispatch({ type: 'tok', i }))} /></div>}
