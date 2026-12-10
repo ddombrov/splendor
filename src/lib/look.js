@@ -100,8 +100,7 @@ function makePref(key, fallback = false) {
 export const countersPref = makePref('sd-counters');
 export const expPref = makePref('sd-exp');
 export const cardsPref = makePref('sd-random-cards');
-export const bottomPref = makePref('sd-me-bottom', true); // your own hand below the other player's (computer and online)
-export const localBottomPref = makePref('sd-local-bottom', false); // in local play, the current player's hand at the bottom
+export const bottomPref = makePref('sd-me-bottom', true); // your own hand at the bottom; when off, the current player's
 export const speedPref = makePref('sd-speed'); // speed mode: new games get a time limit per turn
 /** The seconds per turn in speed mode, kept in this browser. */
 export const speedSecondsPref = (() => {

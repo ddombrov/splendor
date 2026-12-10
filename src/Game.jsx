@@ -18,7 +18,7 @@ import Player from './components/Player.jsx';
 import Rules from './components/Rules.jsx';
 import GameSettings from './components/GameSettings.jsx';
 import GameLog from './components/GameLog.jsx';
-import { applyView, bottomPref, classicCardFile, localBottomPref, isInfiniteName, isMaaikeName, setMaaikeGame, useLook } from './lib/look.js';
+import { applyView, bottomPref, classicCardFile, isInfiniteName, isMaaikeName, setMaaikeGame, useLook } from './lib/look.js';
 import { TokenArt, Scroll, Mini, CompleteIcon, Pic, PAL } from './components/Art.jsx';
 import { computeLayout } from './layout.js';
 import { clearSave, loadSave, writeSave } from './lib/saves.js';
@@ -497,12 +497,10 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
     return () => document.removeEventListener('pointerdown', away);
   }, [hovered]);
   // While you must steal a token, the opponent's hand stays open so you can pick from it.
-  // Against the computer and online, your own hand goes at the bottom (or the top, in Settings). In local play the
-  // hands stay put unless Settings asks for the current player's hand at the bottom.
+  // Your own hand (player 1's in local play) goes at the bottom; with that setting off, the current player's does.
   const handsBottom = bottomPref.use();
-  const localBottom = localBottomPref.use();
-  const meIdx = seat ?? S.cur;
-  const order = seat == null ? (localBottom ? [1 - meIdx, meIdx] : [0, 1]) : handsBottom ? [1 - meIdx, meIdx] : [meIdx, 1 - meIdx];
+  const bottomIdx = handsBottom ? seat ?? 0 : S.cur;
+  const order = [1 - bottomIdx, bottomIdx];
   const colRef = useRef(null);
   const boardColRef = useRef(null);
   const forcedHand = (pd?.type === 'steal' || pd?.type === 'wild') && myTurn;
@@ -864,7 +862,6 @@ function Board({ session, onExit, onRestart, init, onReplaced }) {
         <GameSettings
           title="Settings"
           inGame
-          local={session.mode === 'device'}
           locked={online}
           current={{ exp: !!session.exp, randomCards: !!session.randomCards, randomRoyals: !!session.randomRoyals }}
           onRestart={(o) => { setShowSettings(false); onRestart(o); }}

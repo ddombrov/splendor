@@ -26,7 +26,7 @@ describe('match history', () => {
     recordMatch(S, { mode: 'online', code: '12345' }, 1);
     const list = loadHistory();
     expect(list).toHaveLength(1);
-    expect(list[0]).toMatchObject({ you: 'Maaike', opponent: 'Daniel', won: true, mode: 'online' });
+    expect(list[0]).toEqual({ id: expect.any(String), at: expect.any(Number), mode: 'online', opponent: 'Daniel', won: true });
   });
 
   it('adds up wins and the record against each opponent', () => {

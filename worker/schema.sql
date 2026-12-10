@@ -63,11 +63,12 @@ CREATE TABLE IF NOT EXISTS accounts (
   updated INTEGER NOT NULL,
   guest TEXT,                     -- a guest's name, such as guest12345; empty for a Google account
   player TEXT,                    -- the player's own name (player 1 in their profile), shown on the leaderboard
-  games INTEGER NOT NULL DEFAULT 0, -- leaderboard games: online and against the computer, not local play
-  wins INTEGER NOT NULL DEFAULT 0
+  people_games INTEGER NOT NULL DEFAULT 0, -- leaderboard games online, against people
+  people_wins INTEGER NOT NULL DEFAULT 0,
+  ai_games INTEGER NOT NULL DEFAULT 0,     -- leaderboard games against the computer; local play is not counted
+  ai_wins INTEGER NOT NULL DEFAULT 0
 );
 CREATE UNIQUE INDEX IF NOT EXISTS accounts_guest ON accounts (guest);
-CREATE INDEX IF NOT EXISTS accounts_rank ON accounts (wins DESC, games);
 CREATE TABLE IF NOT EXISTS sessions (
   token TEXT PRIMARY KEY,
   account TEXT NOT NULL,

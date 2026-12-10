@@ -55,18 +55,21 @@ const fitProfile = (profile) => {
   return p;
 };
 
-/** The leaderboard counts games online and against the computer: in local play one person plays both sides. */
+/** The leaderboard counts games against people (online) and against the computer apart; local play is left out. */
 export function rankStats(profile) {
-  const counted = (profile.history ?? []).filter((m) => m.mode !== 'device');
-  return { games: counted.length, wins: counted.filter((m) => m.won).length };
+  const count = (mode) => {
+    const games = (profile.history ?? []).filter((m) => m.mode === mode);
+    return { games: games.length, wins: games.filter((m) => m.won).length };
+  };
+  return { people: count('online'), ai: count('ai') };
 }
 
 /** Stores a profile with the leaderboard numbers and name that come from it. */
 async function saveProfile(db, id, profile) {
-  const { games, wins } = rankStats(profile);
+  const { people, ai } = rankStats(profile);
   const player = String(profile.names?.[0] ?? '').slice(0, 20) || null;
-  await db.prepare('UPDATE accounts SET profile = ?, player = ?, games = ?, wins = ?, updated = ? WHERE id = ?')
-    .bind(JSON.stringify(profile), player, games, wins, Date.now(), id).run();
+  await db.prepare('UPDATE accounts SET profile = ?, player = ?, people_games = ?, people_wins = ?, ai_games = ?, ai_wins = ?, updated = ? WHERE id = ?')
+    .bind(JSON.stringify(profile), player, people.games, people.wins, ai.games, ai.wins, Date.now(), id).run();
 }
 
 /** A new guest account under a free name: guest and five digits. */
@@ -172,20 +175,31 @@ export async function handleAccounts(request, env, parts) {
     return json({ token: await newSession(db, claims.sub), account: { name, email }, profile, movedFrom: guestRow?.guest ?? null });
   }
 
-  // The leaderboard: every account with a counted game, guests and Google accounts alike, most wins first. A player
-  // outside the top of the list is sent their own place as well.
+  // The leaderboard: every account with a game online or against the computer, guests and Google accounts alike,
+  // sorted by wins against people or against the computer (?sort=people|ai), most first or, with ?dir=asc, fewest
+  // first. Ranks always count from the most wins. A player outside the list is sent their own place as well.
   if (parts[1] === 'leaderboard' && method === 'GET') {
-    const order = 'ORDER BY wins DESC, games ASC, created ASC';
-    const { results = [] } = await db.prepare(`SELECT id, guest, player, name, games, wins FROM accounts WHERE games > 0 ${order} LIMIT ${BOARD_SIZE}`).all();
+    const params = new URL(request.url).searchParams;
+    const key = params.get('sort') === 'ai' ? 'ai' : 'people';
+    const asc = params.get('dir') === 'asc';
+    const [w, g] = [`${key}_wins`, `${key}_games`];
+    const listed = 'people_games + ai_games > 0';
+    const order = asc ? `${w} ASC, ${g} DESC, created DESC` : `${w} DESC, ${g} ASC, created ASC`;
+    const cols = 'id, guest, player, name, people_games, people_wins, ai_games, ai_wins, created';
+    const { results = [] } = await db.prepare(`SELECT ${cols} FROM accounts WHERE ${listed} ORDER BY ${order} LIMIT ${BOARD_SIZE}`).all();
+    const total = asc ? (await db.prepare(`SELECT COUNT(*) AS n FROM accounts WHERE ${listed}`).first())?.n ?? 0 : 0;
     const meId = await accountOf(db, request);
-    const row = (r, rank) => ({ rank, name: boardName(r), guest: !!r.guest, games: r.games, wins: r.wins, me: r.id === meId });
-    const top = results.map((r, i) => row(r, i + 1));
+    const row = (r, rank) => ({
+      rank, name: boardName(r), guest: !!r.guest, me: r.id === meId,
+      people: { games: r.people_games, wins: r.people_wins }, ai: { games: r.ai_games, wins: r.ai_wins },
+    });
+    const top = results.map((r, i) => row(r, asc ? total - i : i + 1));
     let me = top.find((r) => r.me) ?? null;
     if (!me && meId) {
-      const mine = await db.prepare('SELECT id, guest, player, name, games, wins, created FROM accounts WHERE id = ? AND games > 0').bind(meId).first();
+      const mine = await db.prepare(`SELECT ${cols} FROM accounts WHERE id = ? AND ${listed}`).bind(meId).first();
       if (mine) {
-        const ahead = await db.prepare('SELECT COUNT(*) AS n FROM accounts WHERE games > 0 AND (wins > ? OR (wins = ? AND games < ?) OR (wins = ? AND games = ? AND created < ?))')
-          .bind(mine.wins, mine.wins, mine.games, mine.wins, mine.games, mine.created).first();
+        const ahead = await db.prepare(`SELECT COUNT(*) AS n FROM accounts WHERE ${listed} AND (${w} > ? OR (${w} = ? AND ${g} < ?) OR (${w} = ? AND ${g} = ? AND created < ?))`)
+          .bind(mine[w], mine[w], mine[g], mine[w], mine[g], mine.created).first();
         me = row(mine, (ahead?.n ?? 0) + 1);
       }
     }

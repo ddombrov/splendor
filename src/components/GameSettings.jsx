@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import CardMapping from './CardMapping.jsx';
-import { Info } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Info } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Switch } from '@/components/ui/switch';
-import { bottomPref, cardsPref, localBottomPref, countersPref, expPref, getLook, setLook, setMaaikeOff, speedPref, speedSecondsPref, useLook, useMaaikeGame } from '../lib/look.js';
+import { bottomPref, cardsPref, countersPref, expPref, getLook, setLook, setMaaikeOff, speedPref, speedSecondsPref, useLook, useMaaikeGame } from '../lib/look.js';
 import { Segmented } from '../screens/parts.jsx';
 
 const SPEEDS = [15, 30, 60, 90, 120].map((s) => ({ value: String(s), label: `${s}s` }));
@@ -83,42 +83,53 @@ function GoogleSignIn() {
   return <div className="space-y-1"><div ref={ref} />{error && <p className="text-sm text-amber-400">{error}</p>}</div>;
 }
 
-/** Everyone with a game online or against the computer, most wins first, with this player's own place marked. */
+const BOARD_COLS = [['people', 'People', 'against people'], ['ai', 'Computer', 'against the computer']];
+
+/**
+ * Everyone with a game online or against the computer, with their wins and losses against people and against the
+ * computer. A column's heading sorts by it, most wins first; choosing it again turns the list round.
+ */
 function Leaderboard() {
+  const [sort, setSort] = useState({ key: 'people', asc: false });
   const [board, setBoard] = useState(null);
   const [error, setError] = useState('');
   useEffect(() => {
     let live = true;
     const token = sessionToken();
-    fetch('/api/leaderboard', { headers: token ? { authorization: `Bearer ${token}` } : {} })
+    fetch(`/api/leaderboard?sort=${sort.key}&dir=${sort.asc ? 'asc' : 'desc'}`, { headers: token ? { authorization: `Bearer ${token}` } : {} })
       .then((r) => r.json())
       .then((d) => live && setBoard(d))
       .catch(() => live && setError('The leaderboard could not be loaded.'));
     return () => { live = false; };
-  }, []);
+  }, [sort]);
+  const pick = (key) => setSort((s) => ({ key, asc: s.key === key ? !s.asc : false }));
+  const cell = 'w-[4.25rem] shrink-0 text-right tabular-nums';
   const row = (r) => (
-    <div key={`${r.rank}-${r.name}`} className={`flex items-center gap-3 rounded-md px-2 py-1.5 text-sm ${r.me ? 'bg-primary/20 font-bold' : ''}`}>
-      <span className="w-7 shrink-0 text-right tabular-nums text-muted-foreground">{r.rank}</span>
+    <div key={`${r.rank}-${r.name}`} className={`flex items-center gap-1.5 rounded-md px-2 py-1.5 text-sm ${r.me ? 'bg-primary/20 font-bold' : ''}`}>
+      <span className="w-6 shrink-0 text-right tabular-nums text-muted-foreground">{r.rank}</span>
       <span className="min-w-0 flex-1 truncate">{r.name}{r.me && ' (you)'}</span>
-      <span className="shrink-0 tabular-nums">{r.wins}–{r.games - r.wins}</span>
-      <span className="w-10 shrink-0 text-right tabular-nums text-muted-foreground">{pct(r.wins, r.games)}</span>
+      {BOARD_COLS.map(([key]) => <span key={key} className={cell}>{r[key].wins}–{r[key].games - r[key].wins}</span>)}
     </div>
   );
-  return (
-    <div className="space-y-3">
-      <p className="text-sm text-muted-foreground">Most wins first, from games online and against the computer. Games on one device are not counted.</p>
-      {error ? <p className="text-sm text-amber-400">{error}</p> : !board ? <p className="text-sm text-muted-foreground">Loading…</p> : !board.top.length ? <p className="text-sm text-muted-foreground">No games yet.</p> : (
-        <div className="rounded-lg border border-white/15 bg-black/20 p-1">
-          <div className="max-h-80 overflow-y-auto">{board.top.map(row)}</div>
-          {board.me && !board.top.some((r) => r.me) && <div className="mt-1 border-t border-white/10 pt-1">{row(board.me)}</div>}
-        </div>
-      )}
+  return error ? <p className="text-sm text-amber-400">{error}</p> : !board ? <p className="text-sm text-muted-foreground">Loading…</p> : !board.top.length ? <p className="text-sm text-muted-foreground">No games yet.</p> : (
+    <div className="rounded-lg border border-white/15 bg-black/20 p-1">
+      <div className="flex items-center gap-1.5 border-b border-white/10 px-2 pb-1.5 pt-1 text-xs text-muted-foreground">
+        <span className="w-6 shrink-0" />
+        <span className="min-w-0 flex-1">Player</span>
+        {BOARD_COLS.map(([key, label, long]) => (
+          <button key={key} type="button" title={`Sort by wins ${long}`} onClick={() => pick(key)} className={`${cell} flex items-center justify-end gap-0.5 whitespace-nowrap hover:text-foreground ${sort.key === key ? 'font-bold text-foreground' : ''}`}>
+            {label}{sort.key === key ? (sort.asc ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />) : <ArrowUpDown className="size-3 opacity-50" />}
+          </button>
+        ))}
+      </div>
+      <div className="max-h-80 overflow-y-auto">{board.top.map(row)}</div>
+      {board.me && !board.top.some((r) => r.me) && <div className="mt-1 border-t border-white/10 pt-1">{row(board.me)}</div>}
     </div>
   );
 }
 
 /** The profile: the account, names, stats, who has been played, and recent matches. */
-function Profile({ onLeaderboard }) {
+function Profile() {
   const account = useAccount();
   const guest = useGuest();
   // A guest gets their guest name as soon as they look at their profile.
@@ -145,7 +156,6 @@ function Profile({ onLeaderboard }) {
           <GoogleSignIn />
         </div>
       )}
-      <Button variant="outline" className="w-full gap-2" onClick={onLeaderboard}>Leaderboard</Button>
       <PlayerNames />
       <div className="grid grid-cols-4 gap-2 text-center">
         {[['Games', stats.games], ['Wins', stats.wins], ['Losses', stats.losses], ['Win rate', pct(stats.wins, stats.games)]].map(([label, value]) => (
@@ -174,7 +184,7 @@ function Profile({ onLeaderboard }) {
             {list.slice(0, 30).map((m) => (
               <div key={m.id} className="text-sm">
                 <div className="flex justify-between gap-3"><span className="truncate">vs {m.mode === 'ai' ? `Computer (${m.difficulty})` : m.opponent}</span><span className={m.won ? 'shrink-0 font-bold text-emerald-400' : 'shrink-0 font-bold text-rose-400'}>{m.won ? 'Won' : 'Lost'}</span></div>
-                <div className="text-xs text-muted-foreground">{new Date(m.at).toLocaleDateString()} · {MODE_LABEL[m.mode] ?? m.mode}{m.exp ? ' · expansion' : ''}{m.resigned ? ' · resigned' : m.reason ? ` · ${m.reason}` : ''}</div>
+                <div className="text-xs text-muted-foreground">{new Date(m.at).toLocaleDateString()} · {MODE_LABEL[m.mode] ?? m.mode}</div>
               </div>
             ))}
           </div>
@@ -190,12 +200,11 @@ const PREF = { exp: expPref, randomCards: cardsPref };
  * The game options, the same list on the home page and inside a game. Looks change at once. Options that
  * change the cards in play start a new game when changed inside a game, and cannot change in an online one.
  */
-export default function GameSettings({ onClose, inGame = false, local = false, current, locked = false, onRestart, onViewChange, title = 'Game settings', children }) {
+export default function GameSettings({ onClose, inGame = false, current, locked = false, onRestart, onViewChange, title = 'Game settings', children }) {
   const look = useLook();
   const maaikeGame = useMaaikeGame();
   const counters = countersPref.use();
   const bottom = bottomPref.use();
-  const localBottom = localBottomPref.use();
   const speed = speedPref.use();
   const speedSeconds = speedSecondsPref.use();
   const stored = { exp: expPref.use(), randomCards: cardsPref.use() };
@@ -214,12 +223,11 @@ export default function GameSettings({ onClose, inGame = false, local = false, c
     { key: 'look', title: 'Original look' },
     ...(inGame && maaikeGame ? [{ key: 'maaike', title: 'Maaike version' }] : []),
     { key: 'counters', title: 'Card counters' },
-    ...(!inGame || !local ? [{ key: 'bottom', title: 'Your hand at the bottom' }] : []),
-    ...(!inGame || local ? [{ key: 'localBottom', title: 'Current player at the bottom' }] : []),
+    { key: 'bottom', title: 'Your hand at the bottom' },
     // Speed mode is chosen before a game starts, like the expansion.
     ...(inGame ? [] : [{ key: 'speed', title: 'Speed mode' }]),
   ];
-  const value = (r) => (r.key === 'look' ? classic : r.key === 'maaike' ? look === 'maaike' : r.key === 'counters' ? counters : r.key === 'bottom' ? bottom : r.key === 'localBottom' ? localBottom : r.key === 'speed' ? speed : r.needsModern && noRandom ? false : !!shown[r.key]);
+  const value = (r) => (r.key === 'look' ? classic : r.key === 'maaike' ? look === 'maaike' : r.key === 'counters' ? counters : r.key === 'bottom' ? bottom : r.key === 'speed' ? speed : r.needsModern && noRandom ? false : !!shown[r.key]);
   const noRandom = classic || !!shown.exp; // every card of the expansion and the original look is printed
   const disabled = (r) => (r.game && inGame && locked) || (r.needsModern && noRandom);
   const note = (r) => (r.game && inGame && locked ? null : r.text); // a setting fixed for an online game is just greyed out
@@ -228,7 +236,6 @@ export default function GameSettings({ onClose, inGame = false, local = false, c
     else if (r.key === 'maaike') setMaaikeOff(!on);
     else if (r.key === 'counters') countersPref.set(on);
     else if (r.key === 'bottom') bottomPref.set(on);
-    else if (r.key === 'localBottom') localBottomPref.set(on);
     else if (r.key === 'speed') speedPref.set(on);
     else if (inGame) setPending({ key: r.key, on });
     else PREF[r.key].set(on);
@@ -255,11 +262,11 @@ export default function GameSettings({ onClose, inGame = false, local = false, c
         {view === 'leaderboard' ? (
           <>
             <Leaderboard />
-            <DialogFooter><Button onClick={() => setView('profile')}>Back</Button></DialogFooter>
+            <DialogFooter><Button onClick={() => setView(null)}>Back</Button></DialogFooter>
           </>
         ) : view === 'profile' ? (
           <>
-            <Profile onLeaderboard={() => setView('leaderboard')} />
+            <Profile />
             <DialogFooter><Button onClick={() => setView(null)}>Back</Button></DialogFooter>
           </>
         ) : pending ? (
@@ -273,6 +280,7 @@ export default function GameSettings({ onClose, inGame = false, local = false, c
               <Button variant="outline" className="w-full justify-between" onClick={() => setView('profile')}>
                 <span>Profile</span><span className="truncate text-muted-foreground">{account?.name || savedName() || guest?.guest || 'Guest'}</span>
               </Button>
+              <Button variant="outline" className="w-full justify-start" onClick={() => setView('leaderboard')}>Leaderboard</Button>
               {rows.map((r) => (
                 <label key={r.key} className={`flex items-center justify-between gap-4 ${disabled(r) ? 'opacity-50' : 'cursor-pointer'}`}>
                   <span className="min-w-0">
