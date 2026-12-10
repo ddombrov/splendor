@@ -12,7 +12,7 @@ const SPEEDS = [15, 30, 60, 90, 120].map((s) => ({ value: String(s), label: `${s
 import { rememberName, rememberName2, savedName, savedName2 } from '../net/api.js';
 import { NameField } from '../screens/parts.jsx';
 import { historyStats, loadHistory } from '../lib/history.js';
-import { GOOGLE_CLIENT_ID, signIn, signOut, syncProfile, useAccount } from '../lib/account.js';
+import { GOOGLE_CLIENT_ID, ensureGuest, sessionToken, signIn, signOut, syncProfile, useAccount, useGuest } from '../lib/account.js';
 
 /** One player's saved name: "Playing as X" with a Change link, or a text box while it is being changed. */
 /** A name is saved as it is typed: there is no Save button, leaving Settings keeps whatever was typed last. */
@@ -83,25 +83,69 @@ function GoogleSignIn() {
   return <div className="space-y-1"><div ref={ref} />{error && <p className="text-sm text-amber-400">{error}</p>}</div>;
 }
 
+/** Everyone with a game online or against the computer, most wins first, with this player's own place marked. */
+function Leaderboard() {
+  const [board, setBoard] = useState(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let live = true;
+    const token = sessionToken();
+    fetch('/api/leaderboard', { headers: token ? { authorization: `Bearer ${token}` } : {} })
+      .then((r) => r.json())
+      .then((d) => live && setBoard(d))
+      .catch(() => live && setError('The leaderboard could not be loaded.'));
+    return () => { live = false; };
+  }, []);
+  const row = (r) => (
+    <div key={`${r.rank}-${r.name}`} className={`flex items-center gap-3 rounded-md px-2 py-1.5 text-sm ${r.me ? 'bg-primary/20 font-bold' : ''}`}>
+      <span className="w-7 shrink-0 text-right tabular-nums text-muted-foreground">{r.rank}</span>
+      <span className="min-w-0 flex-1 truncate">{r.name}{r.me && ' (you)'}</span>
+      <span className="shrink-0 tabular-nums">{r.wins}–{r.games - r.wins}</span>
+      <span className="w-10 shrink-0 text-right tabular-nums text-muted-foreground">{pct(r.wins, r.games)}</span>
+    </div>
+  );
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted-foreground">Most wins first, from games online and against the computer. Games on one device are not counted.</p>
+      {error ? <p className="text-sm text-amber-400">{error}</p> : !board ? <p className="text-sm text-muted-foreground">Loading…</p> : !board.top.length ? <p className="text-sm text-muted-foreground">No games yet.</p> : (
+        <div className="rounded-lg border border-white/15 bg-black/20 p-1">
+          <div className="max-h-80 overflow-y-auto">{board.top.map(row)}</div>
+          {board.me && !board.top.some((r) => r.me) && <div className="mt-1 border-t border-white/10 pt-1">{row(board.me)}</div>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** The profile: the account, names, stats, who has been played, and recent matches. */
-function Profile() {
+function Profile({ onLeaderboard }) {
   const account = useAccount();
+  const guest = useGuest();
+  // A guest gets their guest name as soon as they look at their profile.
+  useEffect(() => { if (!account) ensureGuest(); }, [account]);
   const list = loadHistory();
   const stats = historyStats(list);
   const box = 'rounded-lg border border-white/15 bg-black/20 p-3';
   return (
     <div className="space-y-4">
       {account ? (
-        <div className="flex items-center justify-between gap-3">
-          <p className="min-w-0 text-sm">Signed in as <b>{account.name || account.email}</b>{account.name && account.email ? <span className="block truncate text-muted-foreground">{account.email}</span> : null}</p>
-          <Button size="sm" variant="outline" onClick={signOut}>Sign out</Button>
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-3">
+            <p className="min-w-0 text-sm">Signed in as <b>{account.name || account.email}</b>{account.name && account.email ? <span className="block truncate text-muted-foreground">{account.email}</span> : null}</p>
+            <Button size="sm" variant="outline" onClick={signOut}>Sign out</Button>
+          </div>
+          {account.movedFrom && <p className="text-sm text-emerald-400">The games and stats of {account.movedFrom} were moved into this account.</p>}
         </div>
       ) : (
         <div className="space-y-2">
-          <p className="text-sm text-muted-foreground">Playing as a guest: your profile is kept on this device. Sign in to keep it on every device; what is here now moves into your account.</p>
+          <p className="text-sm text-muted-foreground">
+            Playing as a guest{guest ? <>: <b className="text-foreground">{guest.guest}</b> on the leaderboard</> : ''}. Your stats are kept on this device only.
+            Sign in with Google to move them into a permanent account that keeps them on every device.
+          </p>
           <GoogleSignIn />
         </div>
       )}
+      <Button variant="outline" className="w-full gap-2" onClick={onLeaderboard}>Leaderboard</Button>
       <PlayerNames />
       <div className="grid grid-cols-4 gap-2 text-center">
         {[['Games', stats.games], ['Wins', stats.wins], ['Losses', stats.losses], ['Win rate', pct(stats.wins, stats.games)]].map(([label, value]) => (
@@ -158,8 +202,9 @@ export default function GameSettings({ onClose, inGame = false, local = false, c
   const shown = inGame ? current : stored;
   const classic = look === 'classic';
   const [pending, setPending] = useState(null);
-  const [profile, setProfile] = useState(false);
+  const [view, setView] = useState(null); // null for the settings, 'profile' or 'leaderboard'
   const account = useAccount();
+  const guest = useGuest();
   // Names typed here reach the account once Settings closes, not on every key.
   useEffect(() => () => { syncProfile(); }, []);
   const [maaikeMapping, setMaaikeMapping] = useState(false);
@@ -205,12 +250,17 @@ export default function GameSettings({ onClose, inGame = false, local = false, c
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-md" aria-describedby={undefined}>
         <DialogHeader>
-          <DialogTitle>{pending ? 'Start a new game?' : profile ? 'Profile' : title}</DialogTitle>
+          <DialogTitle>{pending ? 'Start a new game?' : view === 'profile' ? 'Profile' : view === 'leaderboard' ? 'Leaderboard' : title}</DialogTitle>
         </DialogHeader>
-        {profile ? (
+        {view === 'leaderboard' ? (
           <>
-            <Profile />
-            <DialogFooter><Button onClick={() => setProfile(false)}>Back</Button></DialogFooter>
+            <Leaderboard />
+            <DialogFooter><Button onClick={() => setView('profile')}>Back</Button></DialogFooter>
+          </>
+        ) : view === 'profile' ? (
+          <>
+            <Profile onLeaderboard={() => setView('leaderboard')} />
+            <DialogFooter><Button onClick={() => setView(null)}>Back</Button></DialogFooter>
           </>
         ) : pending ? (
           <DialogFooter>
@@ -220,8 +270,8 @@ export default function GameSettings({ onClose, inGame = false, local = false, c
         ) : (
           <>
             <div className="space-y-4">
-              <Button variant="outline" className="w-full justify-between" onClick={() => setProfile(true)}>
-                <span>Profile</span><span className="truncate text-muted-foreground">{account?.name || savedName() || 'Guest'}</span>
+              <Button variant="outline" className="w-full justify-between" onClick={() => setView('profile')}>
+                <span>Profile</span><span className="truncate text-muted-foreground">{account?.name || savedName() || guest?.guest || 'Guest'}</span>
               </Button>
               {rows.map((r) => (
                 <label key={r.key} className={`flex items-center justify-between gap-4 ${disabled(r) ? 'opacity-50' : 'cursor-pointer'}`}>

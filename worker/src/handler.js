@@ -100,8 +100,8 @@ export async function handle(request, env) {
   if (parts[0] !== 'api') return fail(404, 'notfound', 'Not found.');
   const method = request.method;
 
-  // ---------- accounts (Sign in with Google) ----------
-  if (parts[1] === 'auth' || parts[1] === 'me') {
+  // ---------- accounts (Sign in with Google, guests) and the leaderboard ----------
+  if (parts[1] === 'auth' || parts[1] === 'me' || parts[1] === 'leaderboard') {
     const res = await handleAccounts(request, env, parts);
     if (res) return res;
   }

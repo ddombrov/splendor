@@ -51,15 +51,23 @@ CREATE TABLE IF NOT EXISTS players (
 CREATE INDEX IF NOT EXISTS rooms_last_move ON rooms (last_move);
 
 -- Accounts made with Sign in with Google: the Google account ID, email and name, and the player's profile
--- (names and match history, as JSON). Sessions are the tokens a signed-in browser sends.
+-- (names and match history, as JSON). A guest gets an account too, with no Google details, so its games count
+-- on the leaderboard; signing in with Google moves a guest's games into the Google account and removes the guest.
+-- Sessions are the tokens a browser sends.
 CREATE TABLE IF NOT EXISTS accounts (
   id TEXT PRIMARY KEY,
   email TEXT,
   name TEXT,
   profile TEXT,
   created INTEGER NOT NULL,
-  updated INTEGER NOT NULL
+  updated INTEGER NOT NULL,
+  guest TEXT,                     -- a guest's name, such as guest12345; empty for a Google account
+  player TEXT,                    -- the player's own name (player 1 in their profile), shown on the leaderboard
+  games INTEGER NOT NULL DEFAULT 0, -- leaderboard games: online and against the computer, not local play
+  wins INTEGER NOT NULL DEFAULT 0
 );
+CREATE UNIQUE INDEX IF NOT EXISTS accounts_guest ON accounts (guest);
+CREATE INDEX IF NOT EXISTS accounts_rank ON accounts (wins DESC, games);
 CREATE TABLE IF NOT EXISTS sessions (
   token TEXT PRIMARY KEY,
   account TEXT NOT NULL,

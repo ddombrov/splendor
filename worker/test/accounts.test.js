@@ -95,4 +95,40 @@ describe.skipIf(!sqliteAvailable)('accounts', () => {
     expect((await api('POST', '/api/auth/logout', {}, body.token)).status).toBe(200);
     expect((await api('GET', '/api/me', null, body.token)).status).toBe(401);
   });
+
+  it('gives each guest its own guest name and counts its games on the leaderboard', async () => {
+    const a = await api('POST', '/api/auth/guest', { profile: { names: ['Dan', ''], history: [match('a', 1, true), match('b', 2, false)] } });
+    const b = await api('POST', '/api/auth/guest', { profile: {} });
+    expect(a.body.account.guest).toMatch(/^guest\d{5}$/);
+    expect(b.body.account.guest).not.toBe(a.body.account.guest);
+    const board = (await api('GET', '/api/leaderboard', null, a.body.token)).body;
+    // A guest with no games is not listed; a guest is shown by their guest name, not the name they play under.
+    expect(board.top).toEqual([{ rank: 1, name: a.body.account.guest, guest: true, games: 2, wins: 1, me: true }]);
+  });
+
+  it('ranks by wins, then fewer games, and leaves out games played on one device', async () => {
+    const local = { ...match('l1', 5, true), mode: 'device' };
+    await api('POST', '/api/auth/google', { credential: await idToken({ sub: 'p1', name: 'Ann Lee' }), profile: { history: [match('a', 1, true), match('b', 2, false)] } });
+    await api('POST', '/api/auth/google', { credential: await idToken({ sub: 'p2', name: 'Bo Ray' }), profile: { names: ['Bobo', ''], history: [match('c', 3, true), local] } });
+    await api('POST', '/api/auth/guest', { profile: { history: [match('d', 4, false), local] } });
+    const { top } = (await api('GET', '/api/leaderboard')).body;
+    expect(top.map((r) => [r.name, r.wins, r.games])).toEqual([['Bobo', 1, 1], ['Ann', 1, 2], [expect.stringMatching(/^guest/), 0, 1]]);
+  });
+
+  it('moves a guest’s games into the Google account on sign in, and takes the guest off the leaderboard', async () => {
+    const g = (await api('POST', '/api/auth/guest', { profile: { history: [match('a', 1, true)] } })).body;
+    const res = await api('POST', '/api/auth/google', { credential: await idToken({ sub: 'g9', name: 'Dee' }), profile: {}, guest: g.token });
+    expect(res.body.movedFrom).toBe(g.account.guest);
+    expect(res.body.profile.history.map((m) => m.id)).toEqual(['a']);
+    expect((await api('GET', '/api/me', null, g.token)).status).toBe(401);
+    expect((await api('GET', '/api/leaderboard', null, res.body.token)).body.top).toEqual([{ rank: 1, name: 'Dee', guest: false, games: 1, wins: 1, me: true }]);
+  });
+
+  it('shows a player outside the top of the list their own place', async () => {
+    for (let i = 0; i < 101; i++) await api('POST', '/api/auth/guest', { profile: { history: [match(`w${i}`, i, true)] } });
+    const me = (await api('POST', '/api/auth/guest', { profile: { history: [match('x', 1, false)] } })).body;
+    const board = (await api('GET', '/api/leaderboard', null, me.token)).body;
+    expect(board.top).toHaveLength(100);
+    expect(board.me).toMatchObject({ rank: 102, me: true, games: 1, wins: 0 });
+  });
 });

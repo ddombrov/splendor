@@ -23,8 +23,11 @@ const saveSeat = (code, seat, token, kind = 'online') => {
   try { localStorage.setItem(LAST, JSON.stringify({ code, seat, token, kind })); } catch { /* ignore */ }
 };
 
-// A signed-in player's session goes with every request, so the server can put online results into their account.
-const accountToken = () => { try { return JSON.parse(localStorage.getItem('sd:account'))?.token ?? null; } catch { return null; } };
+// The player's session (signed in or guest) goes with every request, so the server can put online results into their account.
+const accountToken = () => {
+  for (const key of ['sd:account', 'sd:guest']) { try { const t = JSON.parse(localStorage.getItem(key))?.token; if (t) return t; } catch { /* blocked */ } }
+  return null;
+};
 
 async function request(method, path, body) {
   const token = accountToken();
